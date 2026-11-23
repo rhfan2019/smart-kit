@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed (D53, web-app-template backlog)
+
+- Object page, direct save: saving with no changed field sends no `PATCH` (as the OData V4 model sends nothing without pending changes). The empty `PATCH` carried the ETag read when editing began; after a sub-table write that moved the entity's version on, saving failed with 412 and the page was not read again (TECH-027).
+- Value help input (a `Common.ValueList` without fixed values): choosing a suggestion commits its key once. Mantine reported the option's label again after the choice, and leaving the field then committed the text as the key (400 from the server with `TextOnly`, TECH-028); the chosen entry now shows its text instead of the raw key until the row is read again.
+- smart-kit's queries are not retried on a `queryClient` the host passes (`setQueryDefaults`): with TanStack's default of three retries a failing list showed "Loading more items…" for seconds before the error (TECH-037).
+- `UI.Hidden` as a dynamic expression (`$Eq`, `$Ne`, `$Gt`/`$Ge`/`$Lt`/`$Le`, `$Not`, `$And`, `$Or`, `$If`, `$Null`) is evaluated per row for fields, facets, sections, header facets, properties and actions, and its paths are added to `$select`; it was dropped before (TECH-029). New in smart-kit-core: `ExpressionModel`, `hiddenExpression`, `isHiddenFor`, `hiddenPaths`, `evaluateExpression`, `expressionPaths`.
+- Inline row actions are hidden in rows where their `UI.Hidden` path or expression is true, as in Fiori elements (they were shown, disabled only by `Core.OperationAvailable`).
+- Object page forms show "–" for an empty read-only value (FE `showEmptyIndicator`), also in the editable header section of a create page (TECH-031); Share is hidden in create mode (FE `getShareButtonVisibility`).
+- Empty sub-tables without filter or search show FE's NoEntries message ("There are no entries yet") instead of "No data" twice (UI-016); the responsive table's no-data text is a row inside the table.
+- Column alignment follows FE `getColumnAlignment`: dates and times right-aligned; grid cells and responsive table headers really align to the end (they stayed left).
+- The responsive table's inline action column has no visible header text (FE `headerVisible=false`).
+- The initial focus on the first row (FE `_setInitialFocus`) keeps the focus but shows the focus ring only after keyboard input.
+
 ## [0.5.0] - 2026-11-22
 
 ### Added (D51, ADR-034)

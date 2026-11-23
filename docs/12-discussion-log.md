@@ -1009,3 +1009,23 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 6. 发布后在空项目里从 npm 安装四个包的 0.5.0：能装、能 `import`（`writeAll`、`RolledBackError`、`createKyselyOnClient` 都在），`smart-kit` 命令可用，各包带 `docs/`。
 
 **留给用户**：web-app-template 升级到 0.5.0（它的 `package.json` 仍是 0.4.0，有 5 个依赖 0.5.0 的本地提交等着推）。
+
+## D53 web-app-template 待办里的 smart-kit 缺陷（2026-11-23）
+
+**用户**：读 web-app-template 的 `docs/backlog.md`，找出其中 smart-kit 的缺陷，分析并修复。
+
+**挑出来的**（待处理、在 smart-kit 仓库修的缺陷；功能需求 TECH-024/025/034、纯评审类排版 UI-017 ② 等不在内）：TECH-026、027、028、029、031、037，UI-016 ①，TECH-021 / UI-014 / UI-017 的首行焦点框，TECH-020 的列对齐和内嵌操作列头，TECH-015 遗留的 LR-117。
+
+**结果**（每条都先写单测复现，旧代码失败、新代码通过）：
+1. **TECH-027 只改子表时保存失败**：模板加子表行时服务端给主记录 version+1（`bumpUserRow`），对象页保存仍发 `PATCH {}` 并带开始编辑时的 ETag → 412，留在编辑模式、页面不重读。`DirectEditStrategy.save` 没有改动时不发请求（同 OData V4 模型没有待提交改动时 `submitBatch` 什么也不发），之后照常重读整页。没做：既改了主记录字段又加了子表行时，PATCH 仍带旧 ETag，取决于宿主是否在子表写入时改主记录版本（FE 非草稿把两者放在同一个批处理里；smart-kit 子表点了就提交，D51 已记）。
+2. **TECH-028 值帮助把文字当键**：Mantine 9 的 Autocomplete 在 `onOptionSubmit` 之后又用标签调一次 `onChange`，输入框回到“正在输入”，失焦时按文字重新解析；建议列表已按新文字重新加载，`TextOnly` 时没有“(键)”可取，文字被当键发出（400）。改为忽略选中后的这次回写，并记住出现过的建议的键；选中后显示所选文字，不再显示原始键。“带输入的下拉只取前 100 条”不改：`ValueListWithFixedValues` 按 FE 用于小代码表，修好后模板可以去掉这个变通。
+3. **TECH-037 取数失败一直转圈**：宿主传了自己的 `QueryClient`（TanStack 默认重试 3 次，间隔 1 + 2 + 4 秒），错误要 7 秒后才出现。`SmartKitProvider` 对 `['smart-kit']` 键设 `retry: false`（OData V4 模型不重试）。
+4. **TECH-029 `UI.Hidden` 表达式**：解析结果是 `{ type: 'Eq', $Eq: [...] }`，建模时被丢掉。core 新增 `ExpressionModel`、`hiddenExpression`（纯路径仍在 `hidden` / `hiddenPath`，向后兼容）和 `isHiddenFor` 等，字段、分面、区块、页头分面、属性、动作都按行求值，表达式里的路径进 `$select`；导航目标的字段组现在给 hidden 也加导航前缀（原来漏了）。没做：分析表请求不加 hidden 路径（会改变 groupby）；`$Apply` 等不支持的写法照旧忽略。
+5. **LR-117 行内动作不认 `UI.Hidden`**：行内动作单元格只看 `Core.OperationAvailable`，列表请求也没取 hidden 路径；按 FE 改为隐藏。
+6. **TECH-031 新建页空分面**：FE 在编辑和创建模式都不显示页头内容（我们本来如此），空块在可编辑页头区；FE 在这里不按有没有值隐藏，而是对空的只读值显示“–”（`showEmptyIndicator`）。按铁律照 FE：表单里空的只读字段、数字数据点、联系人显示“–”（显示模式也一样）；创建模式不显示 Share（FE `getShareButtonVisibility`）。和模板的期望（隐藏）不同，要转告模板。
+7. **UI-016 ① 空子表两句重复**：插图只设了描述，标题用了默认的“暂无数据”。按 FE `setTableNoDataIllustratedMessage`：没有筛选和搜索的子表用 NoEntries（“还没有任何条目 / 如果有，将会在此处看到。”）；响应式表的无数据提示改成表体里的一行，列表页点“开始”前不再画两个无数据块。
+8. **首行焦点框**：来自 LR-14 的初始焦点（FE `_setInitialFocus` 的 `focusRow(0)`），焦点保留；脚本设的焦点也会命中 `:focus-visible`，所以新增 `util/inputModality.ts` 记录最后一次输入方式，只在键盘操作后显示焦点框。和 UI5 有差别（UI5 程序设焦点也画框），属于样式，不涉及 API。
+9. **TECH-020 对齐**：按 FE `getColumnAlignment` 抽出 `table/columnAlign.ts`，日期、时间和数字靠右；网格单元格是 flex，`text-align` 不起作用，金额内容其实靠左，改用 `justify-content`；响应式表列头的选择器优先级不够，一直靠左。响应式表的内嵌操作列头文字只给读屏器（FE `headerVisible=false`）。没做：行高（紧凑密度 30，宿主要确认密度设置）、手机宽度页头分面和 390 宽工具栏溢出、对象页子表列宽（TECH-021、UI-016 ②、UI-017 ①），这些是布局问题，单独做。
+10. **TECH-026**：随包 `annotations.md` 改为 `Common.FieldControl` 支持常量和路径（7 / 3 / 1 / 0，0 为灰掉）。
+
+**核对**：`typecheck`、`lint`、`check:ui5`（0 未登记）、`gen-agent-docs --check`、单元测试 1098（已知不稳定的 AL-06 第一次失败，单独重跑通过）、`e2e` 222 全部通过、`e2e:pg` 148 通过 2 跳过（GT-07 第一次失败，单独重跑通过）。changeset `template-backlog-fixes`（minor，新导出），CHANGELOG 记在 Unreleased。没推送、没发版。

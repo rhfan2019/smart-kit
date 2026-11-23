@@ -5,7 +5,7 @@
 
 ## `@rhfan2019/smart-kit-core`
 
-`ActionModel` (interface) · `actionParameterBody` (function) · `actionParameterDefaults` (function) · `actionParameterErrors` (function) · `ActionParameterModel` (interface) · `actionParameterState` (function) · `ActionParameterState` (interface) · `activeFilterPaths` (function) · `aggregateMeasure` (function) · `AggregateMeasure` (interface) · `AggregateRequestOptions` (interface) · `AggregationModel` (interface) · `ALLOWED_EXPRESSIONS_PRIORITY` (const) · `ANALYTICAL_COUNT_ALIAS` (const) · `AnalyticalApply` (interface) · `AnalyticalRequestOptions` (interface) · `AnalyticalRequests` (interface) · `arrangeText` (function) · `BatchDataProvider` (interface) · `BatchOperation` (type) · `BatchResult` (type) · `buildAggregateRequest` (function) · `buildAnalyticalRequests` (function) · `buildChartRequest` (function) · `buildHierarchyRequest` (function) · `buildListRequest` (function) · `buildModel` (function) · `BuildModelOptions` (interface) · `buildObjectRequest` (function) · `buildTotalsRequest` (function) · `buildValueHelpRequest` (function) · `calculateCriticality` (function) · `calculateTrend` (function) · `canGroup` (function) · `canSubtotal` (function) · `canTotal` (function) · `capabilitiesFor` (function) · `CapabilityModel` (interface) · `chartExpand` (function) · `chartFields` (function) · `chartIsSeries` (function) · `ChartModel` (interface) · `ChartRequestOptions` (interface) · `chartSeriesSelect` (function) · `childPathOf` (function) · `collectTotals` (function) · `ColumnModel` (type) · `companionPaths` (function) · `compareDecimal` (function) · `compareValues` (function) · `ConcurrencyError` (class) · `Condition` (interface) · `conditionAllowed` (function) · `COUNT_DATE_OPERATORS` (const) · `createMessage` (function) · `createSessionPageStateStore` (function) · `Criticality` (type) · `CriticalityCalculationModel` (interface) · `csdlJsonToXml` (function) · `CsdlSource` (type) · `currencyDigits` (function) · `DataPointModel` (interface) · `dataPointPaths` (function) · `DataProvider` (type) · `DEFAULT_CAPABILITIES` (const) · `deriveColumns` (function) · `DERIVED_GENERAL_SECTION` (const) · `DirectEditStrategy` (class) · `DRAFT_EDIT_STATES` (const) · `DraftEditState` (type) · `DraftEditStrategy` (class) · `DraftModel` (interface) · `DrillState` (type) · `EDIT_STATE` (const) · `EditSession` (interface) · `editStateFilter` (function) · `editStateOf` (function) · `EditStrategy` (interface) · `editStrategyFor` (function) · `EdmType` (type) · `encodeOption` (function) · `EntityPath` (type) · `EntityPathError` (class) · `entityPathOf` (function) · `EntitySetModel` (interface) · `EntityTypeModel` (interface) · `EntityUi` (interface) · `errorFromResponse` (function) · `EventModel` (interface) · `ExpandSpec` (interface) · `FetchLike` (type) · `FieldModel` (interface) · `fieldPaths` (function) · `FilterExpression` (type) · `filterExpressionRules` (function) · `FilterExpressionRules` (interface) · `FilterOperatorOptions` (interface) · `FilterOptions` (interface) · `FilterState` (type) · `filterString` (function) · `FIXED_DAY_OPERATORS` (const) · `FixedDayOperator` (type) · `formatDate` (function) · `formatDateTime` (function) · `formatDateTimeWithTimezone` (function) · `formatNumber` (function) · `FormatOptions` (interface) · `formatTime` (function) · `formatTimezone` (function) · `formatValue` (function) · `FormGroupModel` (interface) · `getEntitySet` (function) · `getEntityType` (function) · `getProperty` (function) · `getUi` (function) · `groupKey` (function) · `HeaderFacetModel` (type) · `HeaderInfoModel` (interface) · `hiddenFilterPath` (function) · `hiddenFiltersOf` (function) · `HierarchyNode` (interface) · `hierarchyNodeOf` (function) · `hierarchyOf` (function) · `HierarchyRequest` (interface) · `HierarchyRequestOptions` (interface) · `highestSeverity` (function) · `humanize` (function) · `Importance` (type) · `ImprovementDirection` (type) · `InitialCondition` (interface) · `isAbortError` (function) · `isComplete` (function) · `isCustomAggregate` (function) · `isDraftRow` (function) · `isFilterable` (function) · `isRelativeDateOperator` (function) · `isSortable` (function) · `keyPredicate` (function) · `ListRequestOptions` (interface) · `LiteralError` (class) · `loadService` (function) · `LoadServiceOptions` (interface) · `matches` (function) · `matchesEditState` (function) · `MAX_GROUP_VALUES` (const) · `MDC_DATE_OPERATORS` (const) · `MemoryPageStateStore` (class) · `MemoryProvider` (class) · `MemoryProviderOptions` (interface) · `MemoryVariantStore` (class) · `Message` (interface) · `messagesFromError` (function) · `messagesFromHeader` (function) · `MessageType` (type) · `MetaModel` (interface) · `MICRO_CHART_MAX_POINTS` (const) · `MICRO_COMPARISON_MAX_BARS` (const) · `MODEL_VERSION` (const) · `ModelError` (class) · `ModelWarning` (interface) · `NavigationAdapter` (interface) · `NavigationModel` (interface) · `NavigationTarget` (type) · `objectFields` (function) · `ODataError` (class) · `ODataErrorDetail` (interface) · `ODataV4Provider` (class) · `ODataV4ProviderOptions` (interface) · `ODataVariantStore` (class) · `ODataVariantStoreOptions` (interface) · `Operator` (type) · `OPERATOR_ARITY` (const) · `OperatorConfiguration` (interface) · `OPERATORS` (const) · `PageStateStore` (interface) · `parseAnnotationPath` (function) · `parseEntityPath` (function) · `PathSegment` (interface) · `PresentationModel` (interface) · `PresentationVariantModel` (interface) · `propertyFilter` (function) · `PropertyModel` (interface) · `QueryRequest` (interface) · `QueryResult` (interface) · `QuerySource` (type) · `ReadDataProvider` (interface) · `readQueryString` (function) · `ReadRequest` (interface) · `readValueListService` (function) · `RecursiveHierarchyModel` (interface) · `referencedValueLists` (function) · `RELATIVE_DATE_OPERATORS` (const) · `RelativeDateOperator` (type) · `relativeDateRange` (function) · `relativeDateValueTypes` (function) · `RequestOptions` (interface) · `resolveCondition` (function) · `ResolvedPath` (interface) · `resolveEntityPath` (function) · `resolvePath` (function) · `resolveValueListReference` (function) · `restrictConditions` (function) · `RolledBackError` (class) · `Row` (type) · `SectionModel` (interface) · `selectAndExpand` (function) · `SemanticTarget` (interface) · `SemanticTargetRequest` (interface) · `serviceRootOf` (function) · `setDefaultWeekStart` (function) · `siblingPath` (function) · `skipsParameterDialog` (function) · `SortItem` (interface) · `sourceInfo` (function) · `SourceInfo` (interface) · `sourcePath` (function) · `STANDARD_VARIANT_ID` (const) · `startOfDayIso` (function) · `strictestExpression` (function) · `SubSectionContent` (type) · `SubSectionModel` (interface) · `targetEntitySet` (function) · `TextArrangement` (type) · `toCsdlXml` (function) · `todayIn` (function) · `toFilter` (function) · `toLiteral` (function) · `toQueryString` (function) · `TOTAL_COUNT_ALIAS` (const) · `TotalAmount` (interface) · `TotalsEntry` (interface) · `TotalsRequestOptions` (interface) · `TrendCalculationModel` (interface) · `unitPathOf` (function) · `UnknownEntitySetError` (class) · `ValueHelpRequestOptions` (interface) · `ValueListModel` (interface) · `ValueListParameter` (interface) · `ValueListService` (interface) · `valueListTextArrangement` (function) · `ValueOperator` (type) · `ValueRef` (type) · `Variant` (interface) · `VariantContent` (interface) · `VariantStore` (interface) · `ViewModel` (interface) · `withHiddenFilters` (function) · `writeAll` (function) · `WriteDataProvider` (interface) · `WriteResult` (interface)
+`ActionModel` (interface) · `actionParameterBody` (function) · `actionParameterDefaults` (function) · `actionParameterErrors` (function) · `ActionParameterModel` (interface) · `actionParameterState` (function) · `ActionParameterState` (interface) · `activeFilterPaths` (function) · `aggregateMeasure` (function) · `AggregateMeasure` (interface) · `AggregateRequestOptions` (interface) · `AggregationModel` (interface) · `ALLOWED_EXPRESSIONS_PRIORITY` (const) · `ANALYTICAL_COUNT_ALIAS` (const) · `AnalyticalApply` (interface) · `AnalyticalRequestOptions` (interface) · `AnalyticalRequests` (interface) · `arrangeText` (function) · `BatchDataProvider` (interface) · `BatchOperation` (type) · `BatchResult` (type) · `buildAggregateRequest` (function) · `buildAnalyticalRequests` (function) · `buildChartRequest` (function) · `buildHierarchyRequest` (function) · `buildListRequest` (function) · `buildModel` (function) · `BuildModelOptions` (interface) · `buildObjectRequest` (function) · `buildTotalsRequest` (function) · `buildValueHelpRequest` (function) · `calculateCriticality` (function) · `calculateTrend` (function) · `canGroup` (function) · `canSubtotal` (function) · `canTotal` (function) · `capabilitiesFor` (function) · `CapabilityModel` (interface) · `chartExpand` (function) · `chartFields` (function) · `chartIsSeries` (function) · `ChartModel` (interface) · `ChartRequestOptions` (interface) · `chartSeriesSelect` (function) · `childPathOf` (function) · `collectTotals` (function) · `ColumnModel` (type) · `companionPaths` (function) · `compareDecimal` (function) · `compareValues` (function) · `ConcurrencyError` (class) · `Condition` (interface) · `conditionAllowed` (function) · `COUNT_DATE_OPERATORS` (const) · `createMessage` (function) · `createSessionPageStateStore` (function) · `Criticality` (type) · `CriticalityCalculationModel` (interface) · `csdlJsonToXml` (function) · `CsdlSource` (type) · `currencyDigits` (function) · `DataPointModel` (interface) · `dataPointPaths` (function) · `DataProvider` (type) · `DEFAULT_CAPABILITIES` (const) · `deriveColumns` (function) · `DERIVED_GENERAL_SECTION` (const) · `DirectEditStrategy` (class) · `DRAFT_EDIT_STATES` (const) · `DraftEditState` (type) · `DraftEditStrategy` (class) · `DraftModel` (interface) · `DrillState` (type) · `EDIT_STATE` (const) · `EditSession` (interface) · `editStateFilter` (function) · `editStateOf` (function) · `EditStrategy` (interface) · `editStrategyFor` (function) · `EdmType` (type) · `encodeOption` (function) · `EntityPath` (type) · `EntityPathError` (class) · `entityPathOf` (function) · `EntitySetModel` (interface) · `EntityTypeModel` (interface) · `EntityUi` (interface) · `errorFromResponse` (function) · `evaluateExpression` (function) · `EventModel` (interface) · `ExpandSpec` (interface) · `ExpressionModel` (type) · `expressionPaths` (function) · `FetchLike` (type) · `FieldModel` (interface) · `fieldPaths` (function) · `FilterExpression` (type) · `filterExpressionRules` (function) · `FilterExpressionRules` (interface) · `FilterOperatorOptions` (interface) · `FilterOptions` (interface) · `FilterState` (type) · `filterString` (function) · `FIXED_DAY_OPERATORS` (const) · `FixedDayOperator` (type) · `formatDate` (function) · `formatDateTime` (function) · `formatDateTimeWithTimezone` (function) · `formatNumber` (function) · `FormatOptions` (interface) · `formatTime` (function) · `formatTimezone` (function) · `formatValue` (function) · `FormGroupModel` (interface) · `getEntitySet` (function) · `getEntityType` (function) · `getProperty` (function) · `getUi` (function) · `groupKey` (function) · `HeaderFacetModel` (type) · `HeaderInfoModel` (interface) · `hiddenFilterPath` (function) · `hiddenFiltersOf` (function) · `hiddenPaths` (function) · `HiddenRef` (interface) · `HierarchyNode` (interface) · `hierarchyNodeOf` (function) · `hierarchyOf` (function) · `HierarchyRequest` (interface) · `HierarchyRequestOptions` (interface) · `highestSeverity` (function) · `humanize` (function) · `Importance` (type) · `ImprovementDirection` (type) · `InitialCondition` (interface) · `isAbortError` (function) · `isComplete` (function) · `isCustomAggregate` (function) · `isDraftRow` (function) · `isFilterable` (function) · `isHiddenFor` (function) · `isRelativeDateOperator` (function) · `isSortable` (function) · `keyPredicate` (function) · `ListRequestOptions` (interface) · `LiteralError` (class) · `loadService` (function) · `LoadServiceOptions` (interface) · `matches` (function) · `matchesEditState` (function) · `MAX_GROUP_VALUES` (const) · `MDC_DATE_OPERATORS` (const) · `MemoryPageStateStore` (class) · `MemoryProvider` (class) · `MemoryProviderOptions` (interface) · `MemoryVariantStore` (class) · `Message` (interface) · `messagesFromError` (function) · `messagesFromHeader` (function) · `MessageType` (type) · `MetaModel` (interface) · `MICRO_CHART_MAX_POINTS` (const) · `MICRO_COMPARISON_MAX_BARS` (const) · `MODEL_VERSION` (const) · `ModelError` (class) · `ModelWarning` (interface) · `NavigationAdapter` (interface) · `NavigationModel` (interface) · `NavigationTarget` (type) · `objectFields` (function) · `ODataError` (class) · `ODataErrorDetail` (interface) · `ODataV4Provider` (class) · `ODataV4ProviderOptions` (interface) · `ODataVariantStore` (class) · `ODataVariantStoreOptions` (interface) · `Operator` (type) · `OPERATOR_ARITY` (const) · `OperatorConfiguration` (interface) · `OPERATORS` (const) · `PageStateStore` (interface) · `parseAnnotationPath` (function) · `parseEntityPath` (function) · `PathSegment` (interface) · `PresentationModel` (interface) · `PresentationVariantModel` (interface) · `propertyFilter` (function) · `PropertyModel` (interface) · `QueryRequest` (interface) · `QueryResult` (interface) · `QuerySource` (type) · `ReadDataProvider` (interface) · `readQueryString` (function) · `ReadRequest` (interface) · `readValueListService` (function) · `RecursiveHierarchyModel` (interface) · `referencedValueLists` (function) · `RELATIVE_DATE_OPERATORS` (const) · `RelativeDateOperator` (type) · `relativeDateRange` (function) · `relativeDateValueTypes` (function) · `RequestOptions` (interface) · `resolveCondition` (function) · `ResolvedPath` (interface) · `resolveEntityPath` (function) · `resolvePath` (function) · `resolveValueListReference` (function) · `restrictConditions` (function) · `RolledBackError` (class) · `Row` (type) · `SectionModel` (interface) · `selectAndExpand` (function) · `SemanticTarget` (interface) · `SemanticTargetRequest` (interface) · `serviceRootOf` (function) · `setDefaultWeekStart` (function) · `siblingPath` (function) · `skipsParameterDialog` (function) · `SortItem` (interface) · `sourceInfo` (function) · `SourceInfo` (interface) · `sourcePath` (function) · `STANDARD_VARIANT_ID` (const) · `startOfDayIso` (function) · `strictestExpression` (function) · `SubSectionContent` (type) · `SubSectionModel` (interface) · `targetEntitySet` (function) · `TextArrangement` (type) · `toCsdlXml` (function) · `todayIn` (function) · `toFilter` (function) · `toLiteral` (function) · `toQueryString` (function) · `TOTAL_COUNT_ALIAS` (const) · `TotalAmount` (interface) · `TotalsEntry` (interface) · `TotalsRequestOptions` (interface) · `TrendCalculationModel` (interface) · `unitPathOf` (function) · `UnknownEntitySetError` (class) · `ValueHelpRequestOptions` (interface) · `ValueListModel` (interface) · `ValueListParameter` (interface) · `ValueListService` (interface) · `valueListTextArrangement` (function) · `ValueOperator` (type) · `ValueRef` (type) · `Variant` (interface) · `VariantContent` (interface) · `VariantStore` (interface) · `ViewModel` (interface) · `withHiddenFilters` (function) · `writeAll` (function) · `WriteDataProvider` (interface) · `WriteResult` (interface)
 
 ### `ActionModel` — interface
 
@@ -27,6 +27,7 @@ UI.DataFieldForAction (ADR-024).
 | `criticality` |  | `ValueRef` |  |
 | `operationAvailable` |  | `ValueRef` | Core.OperationAvailable: a constant or a path relative to the bound entity (binding parameter removed). |
 | `hidden` |  | `string` | UI.Hidden of the record as a path (a constant true drops the action): the button is hidden for rows where it is true. |
+| `hiddenExpression` |  | `ExpressionModel` | UI.Hidden of the record as a dynamic expression: the button is hidden for rows where it is true. |
 | `emphasized` |  | `boolean` | UI.Emphasized of the record (FE HeaderAndFooterAction getDataFieldAnnotationAction: emphasized when there is no Criticality). |
 | `invocationGrouping` |  | `'ChangeSet'` | UI.DataFieldForAction/InvocationGrouping when it is ChangeSet: the action runs on all selected entities or on none (FE Operation: one change set). Default (Isolated): each entity on its own. |
 
@@ -822,6 +823,14 @@ Builds an ODataError from a failed HTTP response.
 errorFromResponse(res: { status: number; statusText?: string; text(): Promise<string>; }): Promise<ODataError>
 ```
 
+### `evaluateExpression` — function
+
+The value of an expression for a row, as the binding expression of Fiori elements evaluates it: `===` / `!==` for Eq / Ne (a value missing in the row counts as null), the comparison operators of JavaScript, `!`, `&&`, `||`, `? :`.
+
+```ts
+evaluateExpression(expr: ExpressionModel, row: Row | undefined): unknown
+```
+
 ### `EventModel` — interface
 
 Communication.Event: which properties hold the start, end and texts of an event (calendar and timeline cards).
@@ -844,6 +853,22 @@ Communication.Event: which properties hold the start, end and texts of an event 
 | `expand` | **yes** | `ExpandSpec[]` |  |
 | `orderBy` |  | `SortItem[]` | Collection navigations only: order and size of the expanded collection (micro chart series, ADR-025). |
 | `top` |  | `number` |  |
+
+### `ExpressionModel` — type
+
+A dynamic expression of an annotation (CSDL `$Eq`, `$Ne`, `$Gt`, `$Ge`, `$Lt`, `$Le`, `$Not`, `$And`, `$Or`, `$If` with `$Path`, `$Null` and constants), evaluated per row as Fiori elements binds it (BindingToolkit getExpressionFromAnnotation): see `evaluateExpression` and `isHiddenFor`. Paths are relative to the row.
+
+```ts
+export type ExpressionModel = | { path: string } | { value: string | number | boolean | null } | { op: 'Eq' | 'Ne' | 'Gt' | 'Ge' | 'Lt' | 'Le' | 'Not' | 'And' | 'Or' | 'If'; operands: ExpressionModel[] };
+```
+
+### `expressionPaths` — function
+
+The property paths an expression reads (for $select).
+
+```ts
+expressionPaths(expr: ExpressionModel | undefined): string[]
+```
 
 ### `FetchLike` — type
 
@@ -878,6 +903,7 @@ export type FetchLike = (input: string, init?: { method?: string; headers?: Reco
 | `iconUrl` |  | `ValueRef` | UI.DataFieldWithUrl/IconUrl: an icon shown before the linked value. |
 | `importance` |  | `Importance` | UI.Importance of the record (responsive table columns, forms on small screens). |
 | `hidden` |  | `string` | UI.Hidden of the record or of its property as a path (a constant true drops the field): hidden for rows where the path is true (FE UIFormatters isVisible / DataField isReferencePropertyStaticallyHidden). |
+| `hiddenExpression` |  | `ExpressionModel` | UI.Hidden of the record or of its property as a dynamic expression: hidden for rows where it is true. |
 | `partOfPreview` |  | `boolean` | UI.PartOfPreview false on the record: in a form the field is shown only with "Show More" details (FE Form isFieldPartOfPreview). |
 | `quickView` |  | `{ navigation: string; typeName: string }` | The value refers to another object that has UI.QuickViewFacets (cross navigation, LR Navigation). |
 
@@ -1031,6 +1057,7 @@ formatValue(value: unknown, prop: Pick<PropertyModel, "edmType" | "scale" | "isC
 | `label` |  | `string` |  |
 | `partOfPreview` |  | `boolean` | UI.PartOfPreview false of the facet: the form container is shown only after "Show More" (FE Form hasFacetsNotPartOfPreview). |
 | `hidden` |  | `string` | UI.Hidden of the facet as a path: the container is hidden for rows where it is true (a constant true drops it). |
+| `hiddenExpression` |  | `ExpressionModel` | UI.Hidden of the facet as a dynamic expression: the container is hidden for rows where it is true. |
 
 ### `getEntitySet` — function
 
@@ -1069,7 +1096,7 @@ groupKey(v: unknown): string
 ### `HeaderFacetModel` — type
 
 ```ts
-export type HeaderFacetModel = | { id: string; kind: 'form'; label?: string; fields: FieldModel[]; hidden?: string } | { id: string; kind: 'dataPoint'; label?: string; dataPoint: DataPointModel; hidden?: string } /** Micro chart facet. */ | { id: string; kind: 'chart'; label?: string; chart: ChartModel; hidden?: string } /** Plain text facet: a field group with a single multi-line text field. *…
+export type HeaderFacetModel = | { id: string; kind: 'form'; label?: string; fields: FieldModel[]; hidden?: string; hiddenExpression?: ExpressionModel } | { id: string; kind: 'dataPoint'; label?: string; dataPoint: DataPointModel; hidden?: string; hiddenExpression?: ExpressionModel } /** Micro chart facet. */ | { id: string; kind: 'chart'; label?: string; chart: ChartModel; hidden?: string; hid…
 ```
 
 ### `HeaderInfoModel` — interface
@@ -1099,6 +1126,24 @@ The hidden conditions of a filter state, by property path.
 ```ts
 hiddenFiltersOf(filters: FilterState | undefined): FilterState
 ```
+
+### `hiddenPaths` — function
+
+The paths UI.Hidden reads (FE binds `visible` to them, so they are selected).
+
+```ts
+hiddenPaths(x: HiddenRef | undefined): string[]
+```
+
+### `HiddenRef` — interface
+
+Something hidden per row: UI.Hidden as a path (`hidden` / `hiddenPath`) or as an expression (`hiddenExpression`).
+
+| Member | Required | Type | Description |
+| --- | --- | --- | --- |
+| `hidden` |  | `string \| boolean` | A path (fields, facets, actions) or a constant (properties: statically hidden). |
+| `hiddenPath` |  | `string` | UI.Hidden of a property as a path. |
+| `hiddenExpression` |  | `ExpressionModel` |  |
 
 ### `HierarchyNode` — interface
 
@@ -1223,6 +1268,14 @@ isDraftRow(row: Row | undefined): boolean
 
 ```ts
 isFilterable(caps: CapabilityModel, path: string): boolean
+```
+
+### `isHiddenFor` — function
+
+Whether a field, facet, action or property is hidden for a row (FE UIFormatters isVisible: `visible` bound to the negated UI.Hidden): its path is true, or its expression evaluates to true.
+
+```ts
+isHiddenFor(x: HiddenRef | undefined, row: Row | undefined): boolean
 ```
 
 ### `isRelativeDateOperator` — function
@@ -1646,6 +1699,7 @@ propertyFilter(path: string, conditions: Condition[], type: EdmType, opts?: Filt
 | `valueListReferences` |  | `string[]` | Common.ValueListReferences: URLs of value help services' `$metadata` (relative to this service's `$metadata`) whose Common.ValueListMapping annotations describe the value lists of the property. They are loaded on demand (`ValueListReferenceService`, `referencedValueLists`); `valueList` / `valueLists` hold only the local ones. |
 | `valueListFixedValues` |  | `boolean` | Common.ValueListWithFixedValues (also for value lists that come from Common.ValueListReferences). |
 | `hiddenPath` |  | `string` | UI.Hidden as a path: the field is hidden for rows where it is true (FE UIFormatters isVisible). |
+| `hiddenExpression` |  | `ExpressionModel` | UI.Hidden as a dynamic expression (e.g. `$Eq` of a path and `$Null`): the field is hidden for rows where it is true. |
 | `placeholder` |  | `string` | UI.Placeholder: the placeholder of the editor (FE FieldTemplating getPlaceholder). |
 | `isEmailAddress` |  | `boolean` | Communication.IsEmailAddress: shown as a `mailto:` link. |
 | `isPhoneNumber` |  | `boolean` | Communication.IsPhoneNumber: shown as a `tel:` link. |
@@ -1870,6 +1924,7 @@ export type Row = Record<string, unknown>;
 | `subSections` | **yes** | `SubSectionModel[]` |  |
 | `showTitle` |  | `boolean` | The facet has a UI.Facet/Label (FE ObjectPageSection showTitle). |
 | `hidden` |  | `string` | UI.Hidden of the facet as a path (a constant true drops the section). |
+| `hiddenExpression` |  | `ExpressionModel` | UI.Hidden of the facet as a dynamic expression. |
 
 ### `selectAndExpand` — function
 
@@ -2003,6 +2058,7 @@ export type SubSectionContent = | { kind: 'form'; groups: FormGroupModel[] } | {
 | `partOfPreview` | **yes** | `boolean` |  |
 | `content` | **yes** | `SubSectionContent` |  |
 | `hidden` |  | `string` | UI.Hidden of the facet as a path (a constant true drops the sub-section). |
+| `hiddenExpression` |  | `ExpressionModel` | UI.Hidden of the facet as a dynamic expression. |
 
 ### `targetEntitySet` — function
 

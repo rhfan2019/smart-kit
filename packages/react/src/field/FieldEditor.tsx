@@ -8,7 +8,7 @@ import { Autocomplete, Checkbox, Select, Textarea, TextInput } from '@mantine/co
 import { DateInput } from '@mantine/dates';
 import { arrangeText, formatDate, valueListTextArrangement, type PropertyModel, type ValueListModel } from '@rhfan2019/smart-kit-core';
 import dayjs from 'dayjs';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useService, useSmartKit } from '../context/SmartKitProvider';
 import { useValueList, useValueListsOfType } from '../filter/useValueList';
 
@@ -99,7 +99,9 @@ export function parseLocalDate(text: string, locale: string): string | null {
 function ValueHelpInput(p: FieldEditorProps & { valueList: ValueListModel }) {
   const vl = p.valueList;
   const current = p.value === null || p.value === undefined ? '' : String(p.value);
-  const shown = p.displayValue ?? current;
+  // the entry chosen from the suggestions: shown with its text until the row is read again (the row still has the old text)
+  const [picked, setPicked] = useState<{ key: string; label: string } | undefined>(undefined);
+  const shown = picked && picked.key === current ? picked.label : (p.displayValue ?? current);
   const [text, setText] = useState<string | undefined>(undefined);
   const q = useValueList(vl, { search: text || undefined, top: 20, enabled: text !== undefined }, p.service);
   const labelOf = useEntryLabel(p, vl);
@@ -107,19 +109,39 @@ function ValueHelpInput(p: FieldEditorProps & { valueList: ValueListModel }) {
     const code = String(r[vl.keyProperty] ?? '');
     return { value: labelOf(code, vl.descriptionProperty ? r[vl.descriptionProperty] : undefined), key: code };
   });
-  const keyOf = (t: string) => options.find((o) => o.value === t)?.key ?? /\(([^()]*)\)\s*$/.exec(t)?.[1] ?? t.trim();
+  // keys of every suggestion shown so far: the suggestions of the typed text may be reloading when the text is committed
+  const seen = useRef(new Map<string, string>());
+  for (const o of options) if (!seen.current.has(o.value)) seen.current.set(o.value, o.key);
+  // Mantine's Autocomplete reports the option's label through onChange right after onOptionSubmit: that is no typing
+  const submitted = useRef<string | undefined>(undefined);
+  const keyOf = (t: string) => options.find((o) => o.value === t)?.key ?? seen.current.get(t) ?? /\(([^()]*)\)\s*$/.exec(t)?.[1] ?? t.trim();
   const commit = (t: string) => {
     setText(undefined);
     if (t === shown) return;
-    p.onChange?.(t.trim() ? keyOf(t) : null);
+    if (!t.trim()) {
+      setPicked(undefined);
+      p.onChange?.(null);
+      return;
+    }
+    const key = keyOf(t);
+    setPicked({ key, label: t });
+    p.onChange?.(key);
   };
   return (
     <Autocomplete
       id={p.id} label={p.showLabel ? p.label : undefined} aria-label={p.showLabel ? undefined : p.label} error={p.error} required={p.required} disabled={p.disabled}
       placeholder={p.property?.placeholder}
       value={text ?? shown} data={[...new Map(options.map((o) => [o.value, o.value])).values()]} filter={({ options: o }) => o}
-      onChange={(t) => { setText(t); p.onLiveChange?.(t); }}
-      onOptionSubmit={(t) => commit(t)}
+      onChange={(t) => {
+        if (submitted.current !== undefined && t === submitted.current) {
+          submitted.current = undefined;
+          return;
+        }
+        submitted.current = undefined;
+        setText(t);
+        p.onLiveChange?.(t);
+      }}
+      onOptionSubmit={(t) => { submitted.current = t; commit(t); }}
       onBlur={() => { if (text !== undefined) commit(text); }}
       data-sk-editor="valuehelp"
     />

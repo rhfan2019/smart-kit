@@ -4,6 +4,7 @@
  * request body, the parameters that are shown and the mandatory check.
  */
 import type { Row } from '../query/request';
+import { isHiddenFor } from './expression';
 import type { ActionModel, ActionParameterModel } from './types';
 
 const read = (row: Row | undefined, path: string): unknown => {
@@ -40,7 +41,7 @@ export interface ActionParameterState {
 export function actionParameterState(p: ActionParameterModel, row?: Row): ActionParameterState {
   const prop = p.property;
   const fc = fieldControl(p, row);
-  const hidden = p.name === 'ResultIsActiveEntity' || Boolean(prop && (prop.hidden || (prop.hiddenPath && read(row, prop.hiddenPath) === true)));
+  const hidden = p.name === 'ResultIsActiveEntity' || isHiddenFor(prop, row);
   const readOnly = Boolean(prop?.computed || prop?.immutable) || fc === 1;
   return { hidden, required: fc === 7, readOnly, disabled: !readOnly && fc === 0 };
 }

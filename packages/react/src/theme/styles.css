@@ -118,6 +118,12 @@
 .sk-table__nav { color: var(--sk-color-text-muted); }
 .sk-table__search { min-width: calc(var(--sk-size-column-min) * 1.5); }
 .sk-table .ag-cell { display: flex; align-items: center; }
+/* hAlign End (AG Grid's rightAligned column type): the cell content at the end, as the header (flex ignores text-align) */
+.sk-table .ag-right-aligned-cell { justify-content: flex-end; }
+/* The focus ring of a cell and of a row's checkbox only after keyboard input (util/inputModality): no ring for the
+   initial focus of the list report on the first row, nor after a click */
+:root:not([data-sk-input='keyboard']) .sk-table .ag-cell-focus:not(.ag-cell-range-selected):focus-within { border-color: transparent; }
+:root:not([data-sk-input='keyboard']) .sk-table .ag-checkbox-input-wrapper:focus-within { box-shadow: none; }
 .sk-table--auto .ag-layout-auto-height .ag-grid-scrolling-rows,
 .sk-table--auto .ag-layout-auto-height .ag-grid-scrolling-container { min-height: 0; }
 .sk-table .ag-cell[col-id='$nav'] { justify-content: center; padding: 0; }
@@ -397,11 +403,13 @@
 .sk-rtable__table th { position: sticky; top: calc(var(--sk-sticky-offset) + var(--sk-tabs-height) + var(--sk-table-toolbar-height)); z-index: 1; background: var(--sk-table-header-bg); text-align: left; font-weight: var(--sk-font-weight-medium); color: var(--sk-color-text-muted); padding: var(--sk-space-2) var(--sk-space-3); border-bottom: var(--sk-size-border) solid var(--sk-color-border); white-space: nowrap; }
 .sk-rtable__table td { padding: var(--sk-space-2) var(--sk-space-3); border-bottom: var(--sk-size-border) solid var(--sk-color-border); vertical-align: top; }
 .sk-rtable__table [data-sk-cell]:focus-visible { outline: var(--sk-size-accent-line) solid var(--sk-color-focus); outline-offset: calc(-1 * var(--sk-size-accent-line)); }
+:root:not([data-sk-input='keyboard']) .sk-rtable__table [data-sk-cell]:focus-visible { outline: none; }
 .sk-rtable__row--nav { cursor: pointer; }
 .sk-rtable__row:hover td { background: var(--sk-table-row-hover-bg); }
 .sk-rtable__row[aria-selected='true'] td { background: var(--sk-table-row-selected-bg); }
 .sk-rtable__row[data-changed] td:first-of-type { box-shadow: inset var(--sk-size-accent-line) 0 0 var(--sk-color-info); }
-.sk-rtable__end { text-align: right; }
+/* hAlign End for the header as for the cells (sap.m.Column hAlign); `.sk-rtable__table th` alone would keep it left */
+.sk-rtable__end, .sk-rtable__table th.sk-rtable__end { text-align: right; }
 .sk-rtable__select, .sk-rtable__nav { width: var(--sk-space-7); }
 .sk-rtable__nav { color: var(--sk-color-text-muted); }
 tr.sk-rtable__group > *, tr.sk-rtable__total > * { position: static; background: var(--sk-color-surface-2); color: var(--sk-color-text); font-weight: var(--sk-font-weight-bold); }

@@ -32,6 +32,8 @@ export const zh: CoreMessages = {
   'table.noData.start': '请先设置筛选条件。',
   'table.noData.notFound': '没有找到数据，请调整筛选条件。',
   'table.noData.empty': '没有数据。',
+  'table.noData.entriesTitle': '还没有任何条目',
+  'table.noData.entries': '如果有，将会在此处看到。',
   'table.settings': '设置',
   'table.export': '导出到表格文件',
   'table.exporting': '正在导出…',

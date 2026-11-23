@@ -3,6 +3,7 @@ import type { ConvertedMetadata } from '@sap-ux/vocabularies-types';
 import { strictestExpression } from '../conditions/filterExpressions';
 import { convertSources, type CsdlSource } from '../csdl/load';
 import { humanize } from './labels';
+import { mapExpressionPaths, parseExpression } from './expression';
 import { deriveColumns, deriveUi } from './derive';
 import {
   MODEL_VERSION,
@@ -14,6 +15,7 @@ import {
   type ChartModel,
   type CriticalityCalculationModel,
   type DraftModel,
+  type ExpressionModel,
   type Importance,
   type ViewModel,
   type ColumnModel,
@@ -76,6 +78,27 @@ const hiddenPathOf = (v: unknown, prefix = ''): string | undefined => {
   if (!v || typeof v !== 'object' || v instanceof Boolean || v instanceof String) return undefined;
   const o = v as Any;
   return (o.type === 'Path' || o.type === 'PropertyPath') && typeof (o.path ?? o.value) === 'string' ? join(prefix, o.path ?? o.value) : undefined;
+};
+/**
+ * UI.Hidden given as a path (`hidden`) or as a dynamic expression (`hiddenExpression`, e.g. `$Eq` of a path and `$Null`:
+ * FE getExpressionFromAnnotation turns both into a binding of `visible`), its paths relative to `prefix`; constants
+ * give an empty object.
+ */
+const hiddenOf = (v: unknown, prefix = ''): { hidden?: string; hiddenExpression?: ExpressionModel } => {
+  const path = hiddenPathOf(v, prefix);
+  if (path) return { hidden: path };
+  const expr = parseExpression(v, prefix);
+  return expr ? { hiddenExpression: expr } : {};
+};
+/** A field read through a navigation: its path and the paths of its UI.Hidden prefixed by it. */
+const prefixField = (navigation: string, fd: FieldModel): FieldModel => {
+  if (!navigation) return fd;
+  return {
+    ...fd,
+    ...(fd.path ? { path: join(navigation, fd.path) } : {}),
+    ...(fd.hidden ? { hidden: join(navigation, fd.hidden) } : {}),
+    ...(fd.hiddenExpression ? { hiddenExpression: mapExpressionPaths(fd.hiddenExpression, (x) => join(navigation, x)) } : {}),
+  };
 };
 
 // UI.CriticalityType values; VeryNegative (-1) and VeryPositive (4) get no colour, as in Fiori elements (D41).
@@ -351,6 +374,7 @@ function buildProperty(p: Any, keys: string[], et: Any): PropertyModel {
     // and Fiori elements ignores it on properties (D41).
     hidden: bool(ui.Hidden, false) || (common.FieldControl !== undefined && enumName(common.FieldControl) === 'Hidden'),
     ...(hiddenPathOf(ui.Hidden) ? { hiddenPath: hiddenPathOf(ui.Hidden) } : {}),
+    ...(parseExpression(ui.Hidden) ? { hiddenExpression: parseExpression(ui.Hidden) } : {}),
     ...(str(ui.Placeholder) ? { placeholder: str(ui.Placeholder) } : {}),
     hiddenFilter: bool(ui.HiddenFilter, false),
     computed: bool(core.Computed, false),
@@ -761,6 +785,7 @@ function buildActionParameter(p: Any, bindingName: string | undefined, ctx: UiCo
   property.hidden = bool(p.annotations?.UI?.Hidden, false);
   if (property.fieldControl && 'path' in property.fieldControl) property.fieldControl = { path: strip(property.fieldControl.path) };
   if (property.hiddenPath) property.hiddenPath = strip(property.hiddenPath);
+  if (property.hiddenExpression) property.hiddenExpression = mapExpressionPaths(property.hiddenExpression, strip);
   // UI.ParameterDefaultValue (FE getParameterDefaultValue): a path is read from the bound context(s), a constant as is
   const dv: unknown = p.annotations?.UI?.ParameterDefaultValue;
   const dvPath = pathOf(dv);
@@ -835,7 +860,7 @@ function buildActions(records: unknown, scope: string, ctx: UiContext): ActionMo
     // FE HeaderAndFooterAction getIdentificationDataFieldForActions: a bound action whose OperationAvailable is statically
     // false is left out of the object page header and footer.
     if (identification && bound && operationAvailable && 'value' in operationAvailable && operationAvailable.value === false) continue;
-    const hidden = hiddenPathOf(rec.annotations?.UI?.Hidden);
+    const hidden = hiddenOf(rec.annotations?.UI?.Hidden);
     out.push({
       id: str(rec.ID) ?? `DataFieldForAction::${qualified}`,
       label: str(rec.Label) ?? humanize(qualified.split('.').pop()!),
@@ -849,7 +874,7 @@ function buildActions(records: unknown, scope: string, ctx: UiContext): ActionMo
       ...(rec.$menu ? { menu: rec.$menu as string } : {}),
       criticality: criticalityRef(rec.Criticality),
       operationAvailable,
-      ...(hidden ? { hidden } : {}),
+      ...hidden,
       ...(bool(rec.annotations?.UI?.Emphasized, false) ? { emphasized: true } : {}),
       ...(/ChangeSet$/.test(String(rec.InvocationGrouping ?? '')) ? { invocationGrouping: 'ChangeSet' as const } : {}),
       parameters: params.slice(bound ? 1 : 0).map((p) => buildActionParameter(p, bindingName, ctx)),
@@ -882,9 +907,13 @@ function buildField(rec: Any, typeName: string, ctx: UiContext, scope: string, s
   if (!f) return undefined;
   const prefix = f.path?.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '';
   const prop = f.kind === 'field' && f.path ? resolvePath(ctx.entityTypes, typeName, f.path).property : undefined;
-  const hidden = hiddenPathOf(rec.annotations?.UI?.Hidden) ?? (prop?.hiddenPath ? join(prefix, prop.hiddenPath) : undefined);
+  const own = hiddenOf(rec.annotations?.UI?.Hidden);
+  const hidden = own.hidden || own.hiddenExpression ? own : {
+    ...(prop?.hiddenPath ? { hidden: join(prefix, prop.hiddenPath) } : {}),
+    ...(prop?.hiddenExpression ? { hiddenExpression: mapExpressionPaths(prop.hiddenExpression, (x) => join(prefix, x)) } : {}),
+  };
   const preview = rec.annotations?.UI?.PartOfPreview !== undefined && !bool(rec.annotations.UI.PartOfPreview, true);
-  return hidden || preview ? { ...f, ...(hidden ? { hidden } : {}), ...(preview ? { partOfPreview: false } : {}) } : f;
+  return hidden.hidden || hidden.hiddenExpression || preview ? { ...f, ...hidden, ...(preview ? { partOfPreview: false } : {}) } : f;
 }
 
 function buildFieldRecord(rec: Any, typeName: string, ctx: UiContext, scope: string, semanticKey: string[]): FieldModel | undefined {
@@ -910,7 +939,7 @@ function buildFieldRecord(rec: Any, typeName: string, ctx: UiContext, scope: str
     if (!target) return undefined;
     const { navigation, term, qualifier } = splitAnnotationPath(target);
     const key = feAnnotationKey(target);
-    const prefixed = (fields: FieldModel[]) => fields.map((fd) => (navigation && fd.path ? { ...fd, path: join(navigation, fd.path) } : fd));
+    const prefixed = (fields: FieldModel[]) => fields.map((fd) => prefixField(navigation, fd));
     if (term === 'FieldGroup' || term === 'ConnectedFields') {
       // FE MdcTableTemplate: the values of a field group stacked in one cell (labels only with the manifest setting
       // showDataFieldsLabel), connected fields in one line by their Template; label: the record's, else the target's
@@ -1380,7 +1409,7 @@ function contentForReference(f: Any, typeName: string, ctx: UiContext, semanticK
     groups: [{
       id: facetId(f, annotationId(target)), label, fields,
       ...(partOfPreview(f) ? {} : { partOfPreview: false }),
-      ...(hiddenPathOf(f.annotations?.UI?.Hidden) ? { hidden: hiddenPathOf(f.annotations.UI.Hidden) } : {}),
+      ...hiddenOf(f.annotations?.UI?.Hidden),
     }],
   });
   if (term === 'FieldGroup' || term === 'Identification') {
@@ -1388,7 +1417,7 @@ function contentForReference(f: Any, typeName: string, ctx: UiContext, semanticK
     if (!found) return undefined;
     const data = term === 'FieldGroup' ? (found.value as Any).Data : found.value;
     // FE Form getFormElementsFromAnnotations: actions and intent navigation are no form elements.
-    const fields = buildFields(data, found.typeName, ctx, scope, semanticKey).filter((fd) => fd.kind !== 'action').map((fd) => (navigation && fd.path ? { ...fd, path: join(navigation, fd.path) } : fd));
+    const fields = buildFields(data, found.typeName, ctx, scope, semanticKey).filter((fd) => fd.kind !== 'action').map((fd) => prefixField(navigation, fd));
     return group(fields, str((found.value as Any).Label) ?? str(f.Label));
   }
   if (term === 'DataPoint') {
@@ -1417,11 +1446,12 @@ function partOfPreview(f: Any): boolean {
   return bool(f.annotations?.UI?.PartOfPreview, true);
 }
 
-/** UI.Hidden of a facet: 'drop' for a constant true (FE: visible "false"), else its path (or undefined). */
-function facetHidden(f: Any): string | 'drop' | undefined {
+/** UI.Hidden of a facet: 'drop' for a constant true (FE: visible "false"), else its path or expression (or nothing). */
+function facetHidden(f: Any): { hidden?: string; hiddenExpression?: ExpressionModel } | 'drop' {
   const h = f.annotations?.UI?.Hidden;
-  if (h === undefined || h === null) return undefined;
-  return hiddenPathOf(h) ?? (bool(h, false) ? 'drop' : undefined);
+  if (h === undefined || h === null) return {};
+  const ref = hiddenOf(h);
+  return ref.hidden || ref.hiddenExpression ? ref : bool(h, false) ? 'drop' : {};
 }
 
 /** FE SubSection visualizationTerms: facets whose target is a table, chart, card or presentation (no form element). */
@@ -1438,7 +1468,7 @@ function buildSubSection(f: Any, typeName: string, ctx: UiContext, semanticKey: 
   const scope = `${typeName}@UI.Facets`;
   const hidden = facetHidden(f);
   if (hidden === 'drop') return undefined;
-  const base = (id: string, label: string, content: SubSectionModel['content']): SubSectionModel => ({ id, label, partOfPreview: partOfPreview(f), content, ...(hidden ? { hidden } : {}) });
+  const base = (id: string, label: string, content: SubSectionModel['content']): SubSectionModel => ({ id, label, partOfPreview: partOfPreview(f), content, ...hidden });
   if (type === 'ReferenceFacet') {
     const content = contentForReference(f, typeName, ctx, semanticKey, scope);
     if (!content) {
@@ -1491,25 +1521,24 @@ function buildSections(facets: Any[], typeName: string, ctx: UiContext, semantic
     const hidden = facetHidden(f);
     if (hidden === 'drop') return;
     const label = str(f.Label);
-    const common = { ...(label ? { showTitle: true } : {}), ...(hidden ? { hidden } : {}) };
+    const common = { ...(label ? { showTitle: true } : {}), ...hidden };
     if (type === 'CollectionFacet' && ((f.Facets ?? []) as Any[]).some((c) => String(c.$Type).endsWith('CollectionFacet'))) {
       const subs = ((f.Facets ?? []) as Any[]).map((c, j) => buildSubSection(c, typeName, ctx, semanticKey, j)).filter((s): s is SubSectionModel => s !== undefined);
       if (subs.length) sections.push({ id: facetId(f, `Section${i}`), label: label ?? subs[0]!.label, subSections: uniqueIds(subs, ctx, `${typeName} section ${i}`), ...common });
     } else {
       const sub = buildSubSection(f, typeName, ctx, semanticKey, i);
-      if (sub) sections.push({ id: sub.id, label: label ?? sub.label, subSections: [{ ...sub, hidden: undefined }], ...common });
+      if (sub) sections.push({ id: sub.id, label: label ?? sub.label, subSections: [{ ...sub, hidden: undefined, hiddenExpression: undefined }], ...common });
     }
   });
-  return uniqueIds(sections, ctx, `${typeName}@UI.Facets`).map((s) => ({ ...s, subSections: s.subSections.map((x) => (x.hidden === undefined ? stripUndefined(x) : x)) }));
+  return uniqueIds(sections, ctx, `${typeName}@UI.Facets`).map((s) => ({ ...s, subSections: s.subSections.map((x) => (x.hidden === undefined && x.hiddenExpression === undefined ? stripUndefined(x) : x)) }));
 }
 
 const stripUndefined = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 
 /** One header facet (FE HeaderFacet createReferenceHeaderFacet / createCollectionHeaderFacet). */
 function buildHeaderFacet(f: Any, typeName: string, ctx: UiContext, semanticKey: string[], i: number): HeaderFacetModel | undefined {
-  const hiddenOf = facetHidden(f);
-  if (hiddenOf === 'drop') return undefined;
-  const hidden = hiddenOf ? { hidden: hiddenOf } : {};
+  const hidden = facetHidden(f);
+  if (hidden === 'drop') return undefined;
   const target = str(f.Target?.value) ?? '';
   const id = facetId(f, annotationId(target) || `HeaderFacet${i}`);
   if (String(f.$Type).endsWith('CollectionFacet')) {

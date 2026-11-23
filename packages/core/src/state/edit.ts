@@ -57,6 +57,10 @@ export class DirectEditStrategy implements EditStrategy {
       set(property, value) { values[property] = value; changed.add(property); },
       async flush() { return { messages: [] }; },
       async save() {
+        // Nothing changed: no request, as the OData V4 model sends nothing without pending changes (submitBatch). An
+        // empty PATCH would carry the ETag read when editing began, which a write of a sub-table (that touches this
+        // entity's version on the server) has made stale: the save then failed with 412 and the page was not read again.
+        if (changed.size === 0) return { row: { ...values }, etag, path, messages: [] };
         const patch = Object.fromEntries([...changed].map((k) => [k, values[k]]));
         const r = await p.update(path, patch, { etag });
         etag = r.etag;

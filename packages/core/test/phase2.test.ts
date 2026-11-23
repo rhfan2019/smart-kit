@@ -1,5 +1,5 @@
 /** Phase 2 (docs/13): annotation terms, writes, edit strategies, messages, aggregation. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildAggregateRequest, buildModel, ConcurrencyError, createMessage, DirectEditStrategy, DraftEditStrategy, editStrategyFor, highestSeverity, MemoryProvider,
   messagesFromError, messagesFromHeader, ODataError, ODataV4Provider, siblingPath, toQueryString, type DataProvider, type FetchLike, type Row,
@@ -221,6 +221,18 @@ describe('edit strategies (P2-GEN-05)', () => {
     expect(data.Orders[0]!.Note).toBe('b');
     b.set('Status', 'X');
     await expect(b.save()).rejects.toBeInstanceOf(ConcurrencyError);
+  });
+
+  it('P2-OP-17 direct save without changes sends nothing (a stale ETag after a sub-table write does not fail)', async () => {
+    const data = { Orders: [{ ID: '1', Note: 'a', Status: 'OPEN', '@odata.etag': 'W/"1"' }] as Row[] };
+    const p = new MemoryProvider({ model, data });
+    const update = vi.spyOn(p, 'update');
+    const session = await new DirectEditStrategy(p).begin("Orders('1')", { ...data.Orders[0]! });
+    // a sub-table write the host counts as a change of the order: its version moves on
+    data.Orders[0]!['@odata.etag'] = 'W/"2"';
+    const r = await session.save();
+    expect(update).not.toHaveBeenCalled();
+    expect(r).toMatchObject({ path: "Orders('1')", messages: [] });
   });
 
   it('P2-LR-15 direct create posts the values', async () => {

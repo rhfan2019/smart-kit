@@ -14,7 +14,7 @@
  */
 import { ActionIcon, Alert, Anchor, Button, Group, Menu, Modal, Popover, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import {
-  canGroup, canSubtotal, canTotal, capabilitiesFor, hierarchyOf, isAbortError, isSortable, keyPredicate, matches, messagesFromError, parseAnnotationPath, resolvePath, RolledBackError, sourceInfo, STANDARD_VARIANT_ID, withHiddenFilters, writeAll,
+  canGroup, canSubtotal, canTotal, capabilitiesFor, hierarchyOf, isAbortError, isHiddenFor, isSortable, keyPredicate, matches, messagesFromError, parseAnnotationPath, resolvePath, RolledBackError, sourceInfo, STANDARD_VARIANT_ID, withHiddenFilters, writeAll,
   type ActionModel, type EntityTypeModel, type FieldModel, type FilterState, type MetaModel, type Message, type MessageType, type PresentationModel, type QueryRequest, type QuerySource, type Row, type SortItem, type TotalsEntry, type VariantContent,
 } from '@rhfan2019/smart-kit-core';
 import { useQueryClient } from '@tanstack/react-query';
@@ -51,6 +51,8 @@ import { useAnalyticalRequests } from './useAnalytical';
 import { GROUP_ROW, groupOf, useAnalyticalGroups, type GroupRowData } from './useAnalyticalGroups';
 import { TreeCell, useTree, useTreeState, type TreeMethods, type TreeTable$ToggleOpenStateEvent } from './tree';
 import { specialCell, type CellEnv } from './cells';
+import { columnAlignment } from './columnAlign';
+import { trackInputModality } from '../util/inputModality';
 import { parseClipboard, pastedRows, pasteTargets } from './paste';
 // the mass edit dialog (with the field editors) loads when it is opened
 const MassEditDialog = /*#__PURE__*/ lazy(() => import('./MassEditDialog'));
@@ -1066,6 +1068,7 @@ function mergeOf(c: ColumnItem, semanticObjectOf: (path: string) => string | und
 
 function TableCore(p: CoreSettings) {
   ensureGridModules();
+  useEffect(trackInputModality, []); // focus ring of cells only after keyboard input
   const service = useService(p.service);
   const { navigation, intlLocale, timeZone } = useSmartKit();
   const t = useText();
@@ -1851,7 +1854,8 @@ function TableCore(p: CoreSettings) {
         sort: s ? (s.descending ? 'desc' : 'asc') : null,
         sortIndex: s && sort.length > 1 ? sort.indexOf(s) : null,
         resizable: true,
-        type: (c.align ? c.align === 'End' : prop && /Int|Decimal|Double|Single|Byte/.test(prop.edmType) && c.field?.kind === 'field') ? 'rightAligned' : undefined,
+        // FE column hAlign (FieldHelper getColumnAlignment): header and cells follow the same alignment
+        type: (c.align ? c.align === 'End' : columnAlignment(model, info.typeName, c.field) === 'End') ? 'rightAligned' : undefined,
         cellRenderer: (params: { data?: Row; node?: { rowPinned?: string | null } }) => {
           if (params.node?.rowPinned) return latest.current.totalCell(c, i, params.data);
           const g = groupOf(params.data);
@@ -2077,7 +2081,11 @@ function TableCore(p: CoreSettings) {
   const illustrationSize = ({ Dot: 'ExtraSmall', Spot: 'Small', Scene: 'Large' } as Record<string, IllustratedMessageSize>)[noDataMode.slice(19)] ?? (noDataMode.slice(19) as IllustratedMessageSize);
   const noDataContent = p.noData ?? (noDataMode === 'text'
     ? <Text c="dimmed">{noDataText}</Text>
-    : <IllustratedMessage illustrationType={!executed ? 'BeforeSearch' : Object.keys(filters).length || effectiveSearch ? 'NoFilterResults' : 'NoData'} illustrationSize={illustrationSize} description={noDataText} />);
+    // FE setTableNoDataIllustratedMessage: a table without a filter bar and without filters or search shows NoEntries
+    // with its own title and description (not a title that repeats the description)
+    : executed && parent && !Object.keys(filters).length && !effectiveSearch
+      ? <IllustratedMessage illustrationType="NoEntries" illustrationSize={illustrationSize} title={t('table.noData.entriesTitle')} description={t('table.noData.entries')} />
+      : <IllustratedMessage illustrationType={!executed ? 'BeforeSearch' : Object.keys(filters).length || effectiveSearch ? 'NoFilterResults' : 'NoData'} illustrationSize={illustrationSize} description={noDataText} />);
 
   const onSortChanged = (e: SortChangedEvent) => {
     const next = e.api.getColumnState().filter((s) => s.sort).sort((a, b) => (a.sortIndex ?? 0) - (b.sortIndex ?? 0))
@@ -2086,14 +2094,16 @@ function TableCore(p: CoreSettings) {
   };
 
   const responsiveColumns: MColumn[] = visibleColumns.map((c) => {
-    const prop = c.field?.path ? type.properties[c.field.path] : undefined;
-    const end = c.align ? c.align === 'End' : Boolean(prop && /Int|Decimal|Double|Single|Byte/.test(prop.edmType) && c.field?.kind === 'field');
+    const end = c.align ? c.align === 'End' : columnAlignment(model, info.typeName, c.field) === 'End';
     return {
       id: c.id,
-      header: c.aiNotice ? <span className="sk-table__header-ai">{c.label}<ColumnAINotice notice={c.aiNotice} label={c.label} /></span> : c.label,
+      // FE headerVisible false (inline action columns): the header text is there for screen readers only
+      header: c.headerHidden ? <span className="sk-visually-hidden">{c.label}</span>
+        : c.aiNotice ? <span className="sk-table__header-ai">{c.label}<ColumnAINotice notice={c.aiNotice} label={c.label} /></span> : c.label,
       importance: (c.importance ?? c.field?.importance ?? (c.field?.isSemanticKey ? 'High' : 'Medium')) as Priority,
       hAlign: end ? 'End' : c.align === 'Center' ? 'Center' : undefined,
-      cell: (row: Row) => (c.render ? c.render(row) : c.field ? <Field typeName={info.typeName} service={p.service} metaPath={c.field} row={row} formatOptions={c.formatOptions} cell={c.microChartSize !== undefined || c.showMicroChartLabel !== undefined ? { microChartSize: c.microChartSize, showMicroChartLabel: c.showMicroChartLabel } : true} /> : null),
+      // UI.Hidden of the record or its property as a path or an expression: the cell stays empty for that row (FE displayVisible)
+      cell: (row: Row) => (c.field?.kind === 'field' && !c.render && isHiddenFor(c.field, row) ? null : c.render ? c.render(row) : c.field ? <Field typeName={info.typeName} service={p.service} metaPath={c.field} row={row} formatOptions={c.formatOptions} cell={c.microChartSize !== undefined || c.showMicroChartLabel !== undefined ? { microChartSize: c.microChartSize, showMicroChartLabel: c.showMicroChartLabel } : true} /> : null),
       ...mergeOf(c, (path) => resolvePath(model.entityTypes, info.typeName, path).property?.semanticObject),
       groupValue: c.field ? (row: Row) => fieldValue(valueCtx, c.field!, row).display || groupValueOf(c.field!.path ?? '')(row) : undefined,
     };
@@ -2274,7 +2284,6 @@ function TableCore(p: CoreSettings) {
           {grid}
           {responsiveTable}
           {(!executed || empty) && !error && !responsive ? <div className="sk-table__nodata" data-sk-nodata>{noDataContent}</div> : null}
-          {!executed && responsive ? <div className="sk-table__nodata sk-rtable__nodata" data-sk-nodata><Text c="dimmed">{noDataText}</Text></div> : null}
           {p.showOverlay ? <div className="sk-table__overlay" data-sk-overlay><Text>{t('page.overlay')}</Text></div> : null}
           {p.busy || (list.isFetching && mode === 'auto' && list.rows.length === 0) ? <div className="sk-table__busy" role="status" aria-label={t('table.loading')} data-sk-busy /> : null}
         </div>

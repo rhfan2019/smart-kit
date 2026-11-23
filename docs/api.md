@@ -60,6 +60,8 @@
 - `EntityPathError`
 - `entityPathOf`
 - `errorFromResponse`
+- `evaluateExpression`
+- `expressionPaths`
 - `fieldPaths`
 - `filterExpressionRules`
 - `filterString`
@@ -75,6 +77,7 @@
 - `getProperty`
 - `getUi`
 - `groupKey`
+- `hiddenPaths`
 - `hierarchyNodeOf`
 - `hierarchyOf`
 - `highestSeverity`
@@ -84,6 +87,7 @@
 - `isCustomAggregate`
 - `isDraftRow`
 - `isFilterable`
+- `isHiddenFor`
 - `isRelativeDateOperator`
 - `isSortable`
 - `keyPredicate`
@@ -184,6 +188,7 @@
 - `EntityUi`
 - `EventModel`
 - `ExpandSpec`
+- `ExpressionModel`
 - `FetchLike`
 - `FieldModel`
 - `FilterExpression`
@@ -194,6 +199,7 @@
 - `FormGroupModel`
 - `HeaderFacetModel`
 - `HeaderInfoModel`
+- `HiddenRef`
 - `HierarchyNode`
 - `HierarchyRequest`
 - `HierarchyRequestOptions`

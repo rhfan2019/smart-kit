@@ -32,6 +32,9 @@ export const en = {
   'table.noData.start': 'To start, set the relevant filters.',
   'table.noData.notFound': 'No data found. Try adjusting the filter settings.',
   'table.noData.empty': 'No items available.',
+  // sap.fe T_ILLUSTRATED_MESSAGE_TITLE_NODATA / M_TABLE_AND_CHART_NO_FILTERS_NO_DATA_TEXT (a table without filters, illustrated)
+  'table.noData.entriesTitle': 'There are no entries yet',
+  'table.noData.entries': "When there are, you'll see them here.",
   'table.settings': 'Settings',
   'table.export': 'Export to Spreadsheet',
   'table.exporting': 'Exporting…',

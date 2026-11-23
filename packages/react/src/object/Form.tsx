@@ -2,12 +2,13 @@
  * sap.fe.macros.Form (docs/26b, ADR-033): field groups with labels on top, 1/3/4/6 columns by container width
  * (FE's ColumnLayout defaults, OP-13). `contextPath` + `metaPath` locate the field group or facet as in Fiori elements.
  */
-import { resolvePath, type FormGroupModel, type MetaModel, type Row, type SubSectionModel } from '@rhfan2019/smart-kit-core';
+import { isHiddenFor, resolvePath, type FieldModel, type FormGroupModel, type HiddenRef, type MetaModel, type PropertyModel, type Row, type SubSectionModel } from '@rhfan2019/smart-kit-core';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useService, useText } from '../context/SmartKitProvider';
 import { fieldEditState } from '../edit/editing';
+import { EmptyIndicator } from '../controls/display/shared';
 import { Field, typeOfContextPath } from '../field/Field';
-import { getPath } from '../field/values';
+import { getPath, resolveRef } from '../field/values';
 import { applyExtensions, type ExtendEntry } from '../util/extend';
 
 export interface FormFieldItem {
@@ -107,12 +108,21 @@ export function formGroupsOf(model: MetaModel, typeName: string, metaPath: strin
   return [];
 }
 
-/** The path is true in the row (UI.Hidden given as a path). */
-const hiddenIn = (row: Row | undefined, path: string | undefined) => {
-  if (!path) return false;
-  const v = getPath(row, path);
-  return v === true || v === 'true';
-};
+/**
+ * A read-only form element without a value: FE forms show the empty indicator "–" then (FormElement / DataPoint /
+ * Contact with `showEmptyIndicator: true`), also in the editable header section of a new object. Ratings and
+ * progress bars, field groups, charts and streams keep their own display.
+ */
+function emptyInForm(model: FieldModel, prop: PropertyModel | undefined, row: Row | undefined): boolean {
+  const empty = (v: unknown) => v === undefined || v === null || v === '';
+  if (model.kind === 'field') return Boolean(model.path) && prop?.edmType !== 'Edm.Stream' && empty(getPath(row, model.path!));
+  if (model.kind === 'dataPoint') return model.dataPoint?.visualization === 'Number' && empty(getPath(row, model.dataPoint.value));
+  if (model.kind === 'contact') return Boolean(model.contact?.fn) && empty(resolveRef(row, model.contact!.fn));
+  return false;
+}
+
+/** UI.Hidden (a path or a dynamic expression) is true in the row. */
+const hiddenIn = (row: Row | undefined, x: HiddenRef) => isHiddenFor(x, row);
 
 /** sap.fe.macros.Form */
 export function Form(p: $FormSettings) {
@@ -120,7 +130,7 @@ export function Form(p: $FormSettings) {
   const t = useText();
   const typeName = p.typeName ?? typeOfContextPath(service.model, p.contextPath) ?? '';
   // FE UIFormatters isVisible: containers and fields with UI.Hidden true for this row are not shown
-  const groups = formGroupsOf(service.model, typeName, p.metaPath).filter((g) => !hiddenIn(p.row, g.hidden));
+  const groups = formGroupsOf(service.model, typeName, p.metaPath).filter((g) => !hiddenIn(p.row, g));
   // Fields with UI.PartOfPreview false are shown with "Show Details" of their container (FE Form ShowHideDetails)
   const [details, setDetails] = useState<Record<string, boolean>>({});
   if (p.visible === false) return null;
@@ -136,7 +146,7 @@ export function Form(p: $FormSettings) {
       <div className="sk-form__grid">
         {groups.map((g, gi) => {
           const hasDetails = g.fields.some((f) => f.partOfPreview === false);
-          const items: FormFieldItem[] = g.fields.filter((f) => !hiddenIn(p.row, f.hidden) && (f.partOfPreview !== false || details[g.id])).map((f) => ({ id: f.id, label: f.label }));
+          const items: FormFieldItem[] = g.fields.filter((f) => !hiddenIn(p.row, f) && (f.partOfPreview !== false || details[g.id])).map((f) => ({ id: f.id, label: f.label }));
           const ext = (p.extend ?? []).filter((e) => (e.anchor ? anchorGroup(e.anchor) === gi : e.position === 'replace' ? anchorGroup(e.id) === gi : gi === groups.length - 1));
           const fields = applyExtensions(items, ext, 'Form');
           return (
@@ -163,7 +173,9 @@ export function Form(p: $FormSettings) {
                   >
                     <label className="sk-form__label" htmlFor={editable ? inputId : undefined}>{item.label}{editable && required ? <span className="sk-form__required" aria-hidden> *</span> : null}</label>
                     <div className="sk-form__value">
-                      {item.render ? item.render(p.row) : model ? (
+                      {item.render ? item.render(p.row) : model && !editable && emptyInForm(model, prop, value !== undefined && model.path ? { ...p.row, [model.path]: value } : p.row) ? (
+                        <span className="sk-field sk-field--empty" data-sk-empty><EmptyIndicator mode="On" /></span>
+                      ) : model ? (
                         <Field
                           typeName={typeName} service={p.service} metaPath={model} row={p.row} readOnly={!editable} value={value}
                           onChange={model.path ? (e) => p.onChange?.({ path: model.path!, value: e.value }) : undefined} onLiveChange={model.path ? (e) => p.onChange?.({ path: model.path!, value: e.value }) : undefined} aria-label={model.label}

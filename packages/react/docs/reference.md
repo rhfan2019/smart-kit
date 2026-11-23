@@ -72,7 +72,7 @@ new MissingProviderError(message?: string)
 | `navigation` |  | `NavigationAdapter` | Connects the library to the host router: `toObject`, `toList`, `href`, `hasObjectPage`, `toTable`. Without it rows do not navigate. |
 | `pageState` |  | `PageStateStore` | Where page state (filters, sort, scroll) is kept for back navigation; default in memory. `createSessionPageStateStore()` keeps it in sessionStorage. |
 | `renderers` |  | `RendererRegistry` | Custom renderers for fields by type name or property (white-box extension point). |
-| `queryClient` |  | `QueryClient` | TanStack Query client; default: one created by the provider. |
+| `queryClient` |  | `QueryClient` | TanStack Query client; default: one created by the provider. smart-kit's queries are not retried on it (`setQueryDefaults`). |
 | `children` |  | `ReactNode` | The application (pages using smart-kit building blocks). |
 
 ### `SmartKitProviderProps` — interface

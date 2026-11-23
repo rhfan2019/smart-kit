@@ -10,6 +10,16 @@ export type EdmType =
 /** A value that is either a constant or a path relative to the row. */
 export type ValueRef = { path: string } | { value: string | number | boolean };
 
+/**
+ * A dynamic expression of an annotation (CSDL `$Eq`, `$Ne`, `$Gt`, `$Ge`, `$Lt`, `$Le`, `$Not`, `$And`, `$Or`, `$If`
+ * with `$Path`, `$Null` and constants), evaluated per row as Fiori elements binds it (BindingToolkit
+ * getExpressionFromAnnotation): see `evaluateExpression` and `isHiddenFor`. Paths are relative to the row.
+ */
+export type ExpressionModel =
+  | { path: string }
+  | { value: string | number | boolean | null }
+  | { op: 'Eq' | 'Ne' | 'Gt' | 'Ge' | 'Lt' | 'Le' | 'Not' | 'And' | 'Or' | 'If'; operands: ExpressionModel[] };
+
 export type Criticality = 0 | 1 | 2 | 3 | 5;
 export type TextArrangement = 'TextFirst' | 'TextLast' | 'TextOnly' | 'TextSeparate';
 export type FilterExpression =
@@ -84,6 +94,8 @@ export interface PropertyModel {
   hidden: boolean;
   /** UI.Hidden as a path: the field is hidden for rows where it is true (FE UIFormatters isVisible). */
   hiddenPath?: string;
+  /** UI.Hidden as a dynamic expression (e.g. `$Eq` of a path and `$Null`): the field is hidden for rows where it is true. */
+  hiddenExpression?: ExpressionModel;
   /** UI.Placeholder: the placeholder of the editor (FE FieldTemplating getPlaceholder). */
   placeholder?: string;
   hiddenFilter: boolean;
@@ -310,6 +322,8 @@ export interface ActionModel {
   operationAvailable?: ValueRef;
   /** UI.Hidden of the record as a path (a constant true drops the action): the button is hidden for rows where it is true. */
   hidden?: string;
+  /** UI.Hidden of the record as a dynamic expression: the button is hidden for rows where it is true. */
+  hiddenExpression?: ExpressionModel;
   /** UI.Emphasized of the record (FE HeaderAndFooterAction getDataFieldAnnotationAction: emphasized when there is no Criticality). */
   emphasized?: boolean;
   /**
@@ -443,6 +457,8 @@ export interface FieldModel {
    * path is true (FE UIFormatters isVisible / DataField isReferencePropertyStaticallyHidden).
    */
   hidden?: string;
+  /** UI.Hidden of the record or of its property as a dynamic expression: hidden for rows where it is true. */
+  hiddenExpression?: ExpressionModel;
   /** UI.PartOfPreview false on the record: in a form the field is shown only with "Show More" details (FE Form isFieldPartOfPreview). */
   partOfPreview?: boolean;
   /** The value refers to another object that has UI.QuickViewFacets (cross navigation, LR Navigation). */
@@ -482,6 +498,8 @@ export interface FormGroupModel {
   partOfPreview?: boolean;
   /** UI.Hidden of the facet as a path: the container is hidden for rows where it is true (a constant true drops it). */
   hidden?: string;
+  /** UI.Hidden of the facet as a dynamic expression: the container is hidden for rows where it is true. */
+  hiddenExpression?: ExpressionModel;
 }
 
 export type SubSectionContent =
@@ -504,6 +522,8 @@ export interface SubSectionModel {
   content: SubSectionContent;
   /** UI.Hidden of the facet as a path (a constant true drops the sub-section). */
   hidden?: string;
+  /** UI.Hidden of the facet as a dynamic expression. */
+  hiddenExpression?: ExpressionModel;
 }
 
 export interface SectionModel {
@@ -515,19 +535,21 @@ export interface SectionModel {
   subSections: SubSectionModel[];
   /** UI.Hidden of the facet as a path (a constant true drops the section). */
   hidden?: string;
+  /** UI.Hidden of the facet as a dynamic expression. */
+  hiddenExpression?: ExpressionModel;
 }
 
 export type HeaderFacetModel =
-  | { id: string; kind: 'form'; label?: string; fields: FieldModel[]; hidden?: string }
-  | { id: string; kind: 'dataPoint'; label?: string; dataPoint: DataPointModel; hidden?: string }
+  | { id: string; kind: 'form'; label?: string; fields: FieldModel[]; hidden?: string; hiddenExpression?: ExpressionModel }
+  | { id: string; kind: 'dataPoint'; label?: string; dataPoint: DataPointModel; hidden?: string; hiddenExpression?: ExpressionModel }
   /** Micro chart facet. */
-  | { id: string; kind: 'chart'; label?: string; chart: ChartModel; hidden?: string }
+  | { id: string; kind: 'chart'; label?: string; chart: ChartModel; hidden?: string; hiddenExpression?: ExpressionModel }
   /** Plain text facet: a field group with a single multi-line text field. */
-  | { id: string; kind: 'text'; label?: string; field: FieldModel; hidden?: string }
+  | { id: string; kind: 'text'; label?: string; field: FieldModel; hidden?: string; hiddenExpression?: ExpressionModel }
   /** Communication.Contact facet (FE ObjectPageHeaderContact): the contact's name as a link with its details. */
-  | { id: string; kind: 'contact'; label?: string; field: FieldModel; hidden?: string }
+  | { id: string; kind: 'contact'; label?: string; field: FieldModel; hidden?: string; hiddenExpression?: ExpressionModel }
   /** A collection facet (FE createCollectionHeaderFacet): its reference facets side by side in one container. */
-  | { id: string; kind: 'collection'; label?: string; facets: HeaderFacetModel[]; hidden?: string };
+  | { id: string; kind: 'collection'; label?: string; facets: HeaderFacetModel[]; hidden?: string; hiddenExpression?: ExpressionModel };
 
 export interface PresentationModel {
   sortOrder: { path: string; descending: boolean }[];

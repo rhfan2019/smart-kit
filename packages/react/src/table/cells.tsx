@@ -1,11 +1,12 @@
 /**
  * Table cells of the column types Fiori elements renders specially (sap.fe.macros.table.MdcTableTemplate, docs/29 §5):
  * a field group (its values stacked, no labels), connected fields (the template in one line), a contact (the name as
- * a link opening the details), an inline action (a button, disabled when not available), a DataFieldWithAction value
+ * a link opening the details), an inline action (a button, disabled when not available, left out where UI.Hidden is true),
+ * a DataFieldWithAction value
  * (a link running the action) and a DataFieldWithNavigationPath value (a link to the target object).
  */
 import { Anchor, Button } from '@mantine/core';
-import type { ActionModel, FieldModel, Row } from '@rhfan2019/smart-kit-core';
+import { isHiddenFor, type ActionModel, type FieldModel, type Row } from '@rhfan2019/smart-kit-core';
 import type { ReactNode } from 'react';
 import { isActionAvailable } from '../actions/useActionRunner';
 import { ContactLink } from '../field/ContactLink';
@@ -46,7 +47,7 @@ export function specialCell(env: CellEnv, f: FieldModel, row: Row, o?: { labels?
     case 'fieldGroup':
       return (
         <span className="sk-cell__group" data-sk-field-group>
-          {(f.fields ?? []).map((x) => (
+          {(f.fields ?? []).filter((x) => !isHiddenFor(x, row)).map((x) => (
             <span key={x.id} className="sk-cell__group-item">
               {o?.labels && x.label ? <span className="sk-cell__group-label" data-sk-field-group-label>{o.label ? o.label(x.label) : `${x.label}:`}</span> : null}
               {plain(env, x, row)}
@@ -71,7 +72,9 @@ export function specialCell(env: CellEnv, f: FieldModel, row: Row, o?: { labels?
       return <ContactLink typeName={env.typeName} field={f} row={row} service={env.service} />;
     case 'action': {
       const a = f.action!;
-      // FE: the button of an inline action is disabled where Core.OperationAvailable is false
+      // FE (Table ActionHelper, the button's visible bound to the negated UI.Hidden of the record): no button for rows
+      // where UI.Hidden is true; disabled where Core.OperationAvailable is false
+      if (isHiddenFor(a, row) || isHiddenFor(f, row)) return null;
       return (
         <Button size="compact-xs" variant="subtle" disabled={!isActionAvailable(a, row)} onClick={(e) => { stop(e); env.run(a, row); }} data-sk-inline-action={a.id}>{a.label}</Button>
       );

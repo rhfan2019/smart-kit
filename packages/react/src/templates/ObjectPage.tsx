@@ -9,7 +9,7 @@ import { ActionIcon, Alert, Anchor, Avatar, Breadcrumbs, Button, Group, Image, M
 import { ChevronDown } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  capabilitiesFor, resolvePath, childPathOf, ConcurrencyError, DERIVED_GENERAL_SECTION, entityPathOf, isDraftRow, messagesFromError, resolveEntityPath,
+  capabilitiesFor, resolvePath, childPathOf, ConcurrencyError, DERIVED_GENERAL_SECTION, entityPathOf, hiddenPaths, isDraftRow, isHiddenFor, messagesFromError, resolveEntityPath,
   siblingPath, targetEntitySet, type ActionModel, type EditSession, type FieldModel, type FormGroupModel, type HeaderFacetModel, type Message, type Row,
   type SectionModel, type SubSectionModel,
 } from '@rhfan2019/smart-kit-core';
@@ -164,7 +164,7 @@ export function editableHeaderGroups(ui: { headerInfo: { title?: string; descrip
     if (f.kind === 'collection') { f.facets.forEach(add); return; }
     const fields: FieldModel[] = f.kind === 'form' ? f.fields : f.kind === 'text' || f.kind === 'contact' ? [f.field]
       : f.kind === 'dataPoint' ? [{ id: f.id, kind: 'dataPoint', dataPoint: f.dataPoint, label: f.label ?? f.dataPoint.title, criticalityIcon: true, isSemanticKey: false }] : [];
-    if (fields.length) out.push({ id: f.id, label: f.label, fields, ...(f.hidden ? { hidden: f.hidden } : {}) });
+    if (fields.length) out.push({ id: f.id, label: f.label, fields, ...(f.hidden ? { hidden: f.hidden } : {}), ...(f.hiddenExpression ? { hiddenExpression: f.hiddenExpression } : {}) });
   };
   ui.headerFacets.forEach(add);
   return out;
@@ -388,7 +388,7 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
     return [
       ...(p.additionalProperties ?? []), ...(draftEnabled ? draftSelect(type) : []), ...actionPaths(actions),
       // UI.Hidden of the actions, UI.UpdateHidden / UI.DeleteHidden and the Deletable path are bound to the buttons (FE)
-      ...actions.flatMap((a) => (a.hidden ? [a.hidden] : [])), ...refPath(caps0.updateHidden), ...refPath(caps0.deleteHidden),
+      ...actions.flatMap((a) => hiddenPaths(a)), ...refPath(caps0.updateHidden), ...refPath(caps0.deleteHidden),
       ...(caps0.deletablePath ? [caps0.deletablePath] : []),
     ];
   }, [p.additionalProperties, draftEnabled, type, model, typeName, caps0]);
@@ -623,11 +623,11 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
   // key overwrites that (FE getActionOverrideConfig `visible: overwrite`). The other keys of the entry (isPrimaryAction,
   // text …) never bring a hidden action back.
   const customFooter = p.content?.footer?.actions;
-  const actionShown = (a: ActionModel, custom: Record<string, HeaderFooterManifestAction> | undefined) => custom?.[a.id]?.visible !== undefined || !isTrue(data, a.hidden);
+  const actionShown = (a: ActionModel, custom: Record<string, HeaderFooterManifestAction> | undefined) => custom?.[a.id]?.visible !== undefined || !isHiddenFor(a, data);
   const headerModelActions = ui.objectActions.filter((a) => !a.determining && !a.copy && actionShown(a, header?.actions));
   const copyAction = viewLevel === 1 ? ui.objectActions.find((a) => !a.determining && a.copy && actionShown(a, header?.actions)) : undefined;
   const footerActions = ui.objectActions.filter((a) => a.determining && actionShown(a, customFooter));
-  const hiddenActionKeys = new Set(ui.objectActions.filter((a) => isTrue(data, a.hidden)).map((a) => a.id));
+  const hiddenActionKeys = new Set(ui.objectActions.filter((a) => isHiddenFor(a, data)).map((a) => a.id));
   const pageContext: Context = { getPath: () => `/${activePath}`, getObject: () => data ?? {} };
   // FE EditFlow invokeAction isNavigable: a bound annotation action that returns another object of the page's entity set
   // navigates to it (not with afterExecution › navigateToInstance false or enableAutoScroll true)
@@ -888,7 +888,7 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
       if (c.kind === 'dataPoint') return { partOfPreview: sub.partOfPreview, content: <HeaderFacet typeName={typeName} service={p.service} row={data} facet={{ id: sub.id, kind: 'dataPoint', label: label(sub), dataPoint: c.dataPoint }} /> };
       if (c.kind === 'chart') return { partOfPreview: sub.partOfPreview, content: <HeaderFacet typeName={typeName} service={p.service} row={data} path={readPath} facet={{ id: sub.id, kind: 'chart', label: label(sub), chart: c.chart }} /> };
       if (c.kind === 'mixed') {
-        const parts = c.parts.filter((x) => !isTrue(data, x.hidden)).map((x) => ({ part: x, c: contentOf(x, level + 1, false, notes) })).filter((x) => x.c);
+        const parts = c.parts.filter((x) => !isHiddenFor(x, data)).map((x) => ({ part: x, c: contentOf(x, level + 1, false, notes) })).filter((x) => x.c);
         if (!parts.length) return undefined;
         return {
           partOfPreview: sub.partOfPreview,
@@ -906,11 +906,11 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
     // UI.Hidden given as a path hides the section for this object. An entry of `content › body › sections` with its
     // key is an override: it changes only the keys it gives, so the section stays hidden unless the entry itself sets
     // `visible` (FE getSections `visible: overwrite`); it never becomes a custom section.
-    const hiddenSections = new Set(ui.sections.filter((s) => isTrue(data, s.hidden) && customSections?.[s.id]?.visible === undefined).map((s) => s.id));
+    const hiddenSections = new Set(ui.sections.filter((s) => isHiddenFor(s, data) && customSections?.[s.id]?.visible === undefined).map((s) => s.id));
     const sectionEntries = customSections && Object.fromEntries(Object.entries(customSections).filter(([key]) => !hiddenSections.has(key)));
     const annotationSections: KSection[] = ui.sections.filter((s) => !hiddenSections.has(s.id)).map((s: SectionModel) => {
       const tableTitleLevel = s.subSections.length === 1 ? 3 : 4; // OP Title Styles
-      const visible = s.subSections.filter((sub) => !isTrue(data, sub.hidden));
+      const visible = s.subSections.filter((sub) => !isHiddenFor(sub, data));
       return {
         key: s.id,
         id: s.id,
@@ -1093,7 +1093,8 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
       variant: 'subtle', overflowGroups: header?.overflowGroups, first: emphasis.header, firstAfter: draftEnabled && showDraftSwitch ? 'DraftActions' : undefined,
       emphasize: (a) => a.key === 'EditAction' && emphasis.edit, templates: true,
     }),
-    <ToolbarSlot key="Share" layoutData={{ priority: p.shareOverflowPriority ?? 'High' }}><Share title={heading} href={navigation?.href?.({ kind: 'object', path: activePath, service: service.name })} /></ToolbarSlot>,
+    // FE getShareButtonVisibility: no Share in create mode (UI.IsCreateMode), the new object has no link yet
+    ...(creating ? [] : [<ToolbarSlot key="Share" layoutData={{ priority: p.shareOverflowPriority ?? 'High' }}><Share title={heading} href={navigation?.href?.({ kind: 'object', path: activePath, service: service.name })} /></ToolbarSlot>]),
   ];
 
   // The draft indicator reads who changed the draft and when as its popover opens (FE DraftIndicator; the page selects

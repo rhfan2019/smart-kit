@@ -3,7 +3,7 @@
  * rating (single or aggregated).
  */
 import { Modal } from '@mantine/core';
-import { chartExpand, chartIsSeries, formatNumber, resolvePath, type ChartModel, type FieldModel, type HeaderFacetModel, type Row } from '@rhfan2019/smart-kit-core';
+import { chartExpand, chartIsSeries, formatNumber, isHiddenFor, resolvePath, type ChartModel, type FieldModel, type HeaderFacetModel, type Row } from '@rhfan2019/smart-kit-core';
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useState, type ReactNode } from 'react';
 import { MicroChartDrawing as MicroChart, microChartHasData, type MicroChartData } from '../chart/MicroChart';
@@ -112,8 +112,8 @@ export function HeaderFacet(p: HeaderFacetProps) {
     );
   }
   const f = p.facet;
-  // UI.Hidden as a path (FE HeaderFacet visible: isVisible): hidden for this row
-  if (f.hidden && getPath(p.row, f.hidden) === true) return null;
+  // UI.Hidden as a path or an expression (FE HeaderFacet visible: isVisible): hidden for this row
+  if (isHiddenFor(f, p.row)) return null;
   if (f.kind === 'collection') {
     // FE createCollectionHeaderFacet: the reference facets of the collection side by side in one container
     return (
@@ -136,7 +136,7 @@ export function HeaderFacet(p: HeaderFacetProps) {
       <div className="sk-facet sk-facet--form" data-sk-facet={f.id} data-sk-facet-kind="form">
         {f.label ? <div className="sk-facet__title">{f.label}</div> : null}
         <dl className="sk-facet__pairs">
-          {f.fields.filter((fd) => !(fd.hidden && getPath(p.row, fd.hidden) === true)).slice(0, 5).map((fd) => (
+          {f.fields.filter((fd) => !isHiddenFor(fd, p.row)).slice(0, 5).map((fd) => (
             <div key={fd.id} className="sk-facet__pair">
               <dt>{fd.label}:</dt>
               <dd><Field typeName={p.typeName} service={p.service} metaPath={fd} row={p.row} /></dd>

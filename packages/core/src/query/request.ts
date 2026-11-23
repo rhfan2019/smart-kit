@@ -5,6 +5,7 @@ import { EDIT_STATE, editStateFilter, editStateOf } from './draftEditState';
 import { hiddenFilterPath, hiddenFiltersOf } from './hiddenFilters';
 import { capabilitiesFor, isFilterable, isSortable } from '../model/access';
 import { resolvePath } from '../model/buildModel';
+import { hiddenPaths } from '../model/expression';
 import type { ChartModel, DataPointModel, EntityUi, FieldModel, MetaModel, PropertyModel, SubSectionModel, ValueListModel } from '../model/types';
 import { resolveEntityPath, type EntityPath } from './entityPath';
 import { encodeKeyLiteral } from './literals';
@@ -261,6 +262,14 @@ export interface ListRequestOptions {
   requestAtLeast?: string[];
 }
 
+/**
+ * The paths UI.Hidden of a column reads per row (path or expression): of the record, of the inline action, of the fields
+ * of a field group (FE binds the cell's `visible` to them, so the OData V4 model selects them).
+ */
+export function columnHiddenPaths(c: FieldModel): string[] {
+  return [...hiddenPaths(c), ...(c.action ? hiddenPaths(c.action) : []), ...(c.kind === 'fieldGroup' ? (c.fields ?? []).flatMap((f) => hiddenPaths(f)) : [])];
+}
+
 /** Builds the request for a list or sub-table. Applies capability restrictions (Q-01–Q-07). */
 export function buildListRequest(model: MetaModel, ui: EntityUi, o: ListRequestOptions): QueryRequest {
   const info = sourceInfo(model, o.source);
@@ -269,6 +278,7 @@ export function buildListRequest(model: MetaModel, ui: EntityUi, o: ListRequestO
   const paths = dedupe([
     ...type.keys,
     ...o.columns.flatMap((c) => fieldPaths(model, info.typeName, c, { cell: true })),
+    ...o.columns.flatMap(columnHiddenPaths),
     ...(o.requestAtLeast ?? ui.presentation.requestAtLeast),
     ...(o.extraSelect ?? []),
   ]);
@@ -315,10 +325,12 @@ export function buildListRequest(model: MetaModel, ui: EntityUi, o: ListRequestO
  */
 export function objectFields(ui: EntityUi): FieldModel[] {
   const out: FieldModel[] = [];
-  const hiddenPath = (path: string | undefined) => { if (path) out.push({ id: `Hidden::${path}`, kind: 'field', path, label: path, criticalityIcon: false, isSemanticKey: false }); };
-  const fieldsOf = (fields: FieldModel[]) => { for (const f of fields) { out.push(f); hiddenPath(f.hidden); } };
+  const hiddenPath = (x: Parameters<typeof hiddenPaths>[0]) => {
+    for (const path of hiddenPaths(x)) out.push({ id: `Hidden::${path}`, kind: 'field', path, label: path, criticalityIcon: false, isSemanticKey: false });
+  };
+  const fieldsOf = (fields: FieldModel[]) => { for (const f of fields) { out.push(f); hiddenPath(f); } };
   const header = (f: EntityUi['headerFacets'][number]): void => {
-    hiddenPath(f.hidden);
+    hiddenPath(f);
     if (f.kind === 'form') fieldsOf(f.fields);
     else if (f.kind === 'text' || f.kind === 'contact') fieldsOf([f.field]);
     else if (f.kind === 'collection') f.facets.forEach(header);
@@ -329,13 +341,13 @@ export function objectFields(ui: EntityUi): FieldModel[] {
   };
   ui.headerFacets.forEach(header);
   const sub = (x: SubSectionModel): void => {
-    hiddenPath(x.hidden);
-    if (x.content.kind === 'form') for (const g of x.content.groups) { hiddenPath(g.hidden); fieldsOf(g.fields); }
+    hiddenPath(x);
+    if (x.content.kind === 'form') for (const g of x.content.groups) { hiddenPath(g); fieldsOf(g.fields); }
     if (x.content.kind === 'dataPoint') out.push({ id: x.id, kind: 'dataPoint', dataPoint: x.content.dataPoint, label: x.label, criticalityIcon: true, isSemanticKey: false });
     if (x.content.kind === 'mixed') x.content.parts.forEach(sub);
   };
   for (const s of ui.sections) {
-    hiddenPath(s.hidden);
+    hiddenPath(s);
     s.subSections.forEach(sub);
   }
   return out;

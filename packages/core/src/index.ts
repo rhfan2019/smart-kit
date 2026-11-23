@@ -2,7 +2,7 @@
 export { MODEL_VERSION } from './model/types';
 export type {
   ActionModel, ActionParameterModel, AggregationModel, ChartModel, DraftModel, EventModel, Importance, PresentationVariantModel, ViewModel,
-  CapabilityModel, ColumnModel, Criticality, CriticalityCalculationModel, ImprovementDirection, DataPointModel, EdmType, EntitySetModel, EntityTypeModel, EntityUi, FieldModel,
+  CapabilityModel, ColumnModel, Criticality, CriticalityCalculationModel, ImprovementDirection, DataPointModel, EdmType, EntitySetModel, EntityTypeModel, EntityUi, ExpressionModel, FieldModel,
   FilterExpression, FormGroupModel, HeaderFacetModel, HeaderInfoModel, InitialCondition, MetaModel, ModelWarning, NavigationModel,
   PresentationModel, PropertyModel, RecursiveHierarchyModel, TrendCalculationModel, SectionModel, SubSectionContent, SubSectionModel, TextArrangement, ValueListModel,
   ValueListParameter, ValueRef,
@@ -10,6 +10,7 @@ export type {
 export { buildModel, resolvePath, parseAnnotationPath, DEFAULT_CAPABILITIES, type BuildModelOptions } from './model/buildModel';
 export { DERIVED_GENERAL_SECTION, deriveColumns } from './model/derive';
 export { humanize } from './model/labels';
+export { evaluateExpression, expressionPaths, hiddenPaths, isHiddenFor, type HiddenRef } from './model/expression';
 export {
   actionParameterBody, actionParameterDefaults, actionParameterErrors, actionParameterState, skipsParameterDialog,
   type ActionParameterState,

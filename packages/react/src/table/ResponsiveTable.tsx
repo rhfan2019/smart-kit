@@ -19,6 +19,7 @@ import { useText } from '../context/SmartKitProvider';
 import { getPath } from '../field/values';
 import type { TitleLevel } from '../controls/types';
 import { TreeCell } from './tree';
+import { trackInputModality } from '../util/inputModality';
 
 /** sap.m.ListMode (the deprecated SingleSelect is left out). */
 export type ListMode = 'None' | 'SingleSelectLeft' | 'SingleSelectMaster' | 'MultiSelect' | 'Delete';
@@ -400,6 +401,7 @@ const actionCountOf = (n: number | undefined) => Math.min(2, Math.max(-1, Math.t
 
 export function Table(p: $TableSettings) {
   const t = useText();
+  useEffect(trackInputModality, []); // focus ring of cells only after keyboard input
   const boxRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState(1440);
@@ -930,6 +932,14 @@ export function Table(p: $TableSettings) {
               </tr>,
             ];
           })}
+          {/* sap.m.Table: the no-data text is a row of the table body (sapMListNoData), under the column headers */}
+          {!rows.length && !p.busy && p.showNoData !== false ? (
+            <tr className="sk-rtable__nodata-row">
+              <td colSpan={(selectColumn ? 1 : 0) + visible.length + (p.inlineActions ? 1 : 0) + (actionsColumn ? 1 : 0) + (navColumn ? 1 : 0) + (deleteColumn ? 1 : 0)}>
+                <div className="sk-table__nodata sk-rtable__nodata" data-sk-nodata>{p.noData ?? <Text c="dimmed">{p.noDataText ?? t('table.noData.empty')}</Text>}</div>
+              </td>
+            </tr>
+          ) : null}
         </tbody>
         {(p.totals && rows.length) || columns.some((c) => c.footer !== undefined) ? (
           <tfoot>
@@ -947,7 +957,6 @@ export function Table(p: $TableSettings) {
           </tfoot>
         ) : null}
       </table>
-      {!rows.length && !p.busy && p.showNoData !== false ? <div className="sk-table__nodata sk-rtable__nodata" data-sk-nodata>{p.noData ?? <Text c="dimmed">{p.noDataText ?? t('table.noData.empty')}</Text>}</div> : null}
       {upwards ? null : growingTrigger}
       {upwards ? null : sentinel}
       {swiped ? (

@@ -38,7 +38,7 @@ export interface SmartKitProviderProps {
   namespace: string;
   /** Custom renderers for fields by type name or property (white-box extension point). */
   renderers?: RendererRegistry;
-  /** TanStack Query client; default: one created by the provider. */
+  /** TanStack Query client; default: one created by the provider. smart-kit's queries are not retried on it (`setQueryDefaults`). */
   queryClient?: QueryClient;
   /** The application (pages using smart-kit building blocks). */
   children?: ReactNode;
@@ -65,6 +65,10 @@ export class MissingProviderError extends Error {
 
 export function SmartKitProvider(p: SmartKitProviderProps) {
   const [ownClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 30_000 } } }));
+  const client = p.queryClient ?? ownClient;
+  // A failed request is shown at once, as the OData V4 model does (it never repeats a request): with the host's
+  // client and TanStack's default of three retries, a list whose request fails showed "Loading…" for seconds first.
+  useMemo(() => client.setQueryDefaults(['smart-kit'], { retry: false }), [client]);
   const [ownState] = useState(() => new MemoryPageStateStore());
   // relative date filters use the locale's first day of the week, as SAPUI5 does (en-US: Sunday, zh-CN: Monday)
   useMemo(() => setDefaultWeekStart(weekStartOf(undefined, INTL_LOCALE[p.locale])), [p.locale]);
@@ -84,7 +88,7 @@ export function SmartKitProvider(p: SmartKitProviderProps) {
     [p.services, p.defaultService, p.locale, p.messages, p.timeZone, p.navigation, p.pageState, ownState, p.namespace, p.renderers],
   );
   return (
-    <QueryClientProvider client={p.queryClient ?? ownClient}>
+    <QueryClientProvider client={client}>
       <SmartKitContext.Provider value={value}>{p.children}<MessageHost /></SmartKitContext.Provider>
     </QueryClientProvider>
   );
