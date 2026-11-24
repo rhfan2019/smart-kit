@@ -1288,6 +1288,7 @@ Dialog with the fields of a new object (LR Add/Create Items Using a Dialog, OP C
 | `typeName` |  | `string` | Entity type and property path of the field: value lists of Common.ValueListReferences are loaded for them. |
 | `path` |  | `string` |  |
 | `displayValue` |  | `string` | The value as displayed (with its text, e.g. "Name (Key)"): shown in a value help input while it is not changed. |
+| `cell` |  | `boolean` | In a table cell (FE table field, editable): the small editor size, one line for multi-line texts, no description. |
 
 ### `FieldEditorProps` — interface
 

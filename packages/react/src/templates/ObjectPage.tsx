@@ -489,7 +489,8 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
 
   const save = async () => {
     const fields = [...editableFields, ...headerFields];
-    const client = validate(model, typeName, fields, session?.values ?? values, t, creating);
+    // the sub-tables' new rows too (their mandatory cells, kept until Save; D60)
+    const client = [...validate(model, typeName, fields, session?.values ?? values, t, creating), ...(session?.pending?.validate() ?? [])];
     messages.setClient(client);
     if (client.length) return;
     setBusy(true);

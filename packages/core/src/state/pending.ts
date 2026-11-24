@@ -5,6 +5,7 @@
  * EditFlow `transient` creation). smart-kit's direct save has no session on the server, so it keeps the writes of the
  * sub-tables here and sends them after the entity's own PATCH in one change set (`writeAll`, atomic).
  */
+import type { Message } from '../data/messages';
 import type { BatchOperation } from '../data/provider';
 import type { EntityPath } from '../query/entityPath';
 import type { QuerySource, Row } from '../query/request';
@@ -27,6 +28,7 @@ export class PendingChanges {
   private entries: Entry[] = [];
   private next = 0;
   private listeners = new Set<() => void>();
+  private validators = new Set<() => Message[]>();
   /** Increases with every change (for `useSyncExternalStore`). */
   version = 0;
 
@@ -43,6 +45,20 @@ export class PendingChanges {
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /**
+   * Adds a check that runs before Save (a sub-table checks the mandatory fields of its new rows, as the object page checks
+   * its own fields); returns the function that removes it.
+   */
+  addValidator(check: () => Message[]): () => void {
+    this.validators.add(check);
+    return () => this.validators.delete(check);
+  }
+
+  /** Runs the checks of `addValidator`: the messages of the values that cannot be saved (none: Save may go on). */
+  validate(): Message[] {
+    return [...this.validators].flatMap((check) => check());
   }
 
   /** Number of pending writes. */

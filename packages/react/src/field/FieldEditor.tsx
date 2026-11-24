@@ -47,6 +47,8 @@ export interface FieldEditorProps {
   path?: string;
   /** The value as displayed (with its text, e.g. "Name (Key)"): shown in a value help input while it is not changed. */
   displayValue?: string;
+  /** In a table cell (FE table field, editable): the small editor size, one line for multi-line texts, no description. */
+  cell?: boolean;
 }
 
 const NUMERIC = /Int|Decimal|Double|Single|Byte/;
@@ -73,7 +75,7 @@ function FixedValues(p: FieldEditorProps & { valueList: ValueListModel }) {
     <Select
       id={p.id} data={data} value={current} onChange={(v) => p.onChange?.(v)} label={p.showLabel ? p.label : undefined}
       aria-label={p.showLabel ? undefined : p.label} error={p.error} required={p.required} disabled={p.disabled} searchable allowDeselect={!p.required}
-      data-sk-editor="select"
+      size={p.cell ? 'xs' : undefined} data-sk-editor="select"
     />
   );
 }
@@ -132,7 +134,7 @@ function ValueHelpInput(p: FieldEditorProps & { valueList: ValueListModel }) {
   return (
     <Autocomplete
       id={p.id} label={p.showLabel ? p.label : undefined} aria-label={p.showLabel ? undefined : p.label} error={p.error} required={p.required} disabled={p.disabled}
-      placeholder={p.property?.placeholder}
+      placeholder={p.property?.placeholder} size={p.cell ? 'xs' : undefined}
       value={text ?? shown} data={[...new Map(options.map((o) => [o.value, o.value])).values()]} filter={({ options: o }) => o}
       onChange={(t) => {
         if (submitted.current !== undefined && t === submitted.current) {
@@ -169,11 +171,12 @@ export function FieldEditor(p: FieldEditorProps) {
     error: p.error,
     required: p.required,
     disabled: p.disabled,
+    size: p.cell ? ('xs' as const) : undefined,
   };
   if (valueList && fixed) return <FixedValues {...p} valueList={valueList} />;
   if (valueList && !NUMERIC.test(prop?.edmType ?? '') && prop?.edmType !== 'Edm.Date' && prop?.edmType !== 'Edm.Boolean') return <ValueHelpInput {...p} valueList={valueList} />;
   if (prop?.edmType === 'Edm.Boolean') {
-    return <Checkbox id={p.id} checked={p.value === true || p.value === 'true'} disabled={p.disabled} label={p.showLabel ? p.label : undefined} aria-label={p.showLabel ? undefined : p.label} onChange={(e) => p.onChange?.(e.currentTarget.checked)} data-sk-editor="boolean" />;
+    return <Checkbox id={p.id} size={p.cell ? 'xs' : undefined} checked={p.value === true || p.value === 'true'} disabled={p.disabled} label={p.showLabel ? p.label : undefined} aria-label={p.showLabel ? undefined : p.label} onChange={(e) => p.onChange?.(e.currentTarget.checked)} data-sk-editor="boolean" />;
   }
   if (prop?.edmType === 'Edm.Date') {
     const d = typeof p.value === 'string' && p.value ? p.value : null;
@@ -188,7 +191,7 @@ export function FieldEditor(p: FieldEditorProps) {
     );
   }
   if (prop?.multiLine) {
-    return <Textarea {...common} placeholder={prop.placeholder} value={textValue} autosize minRows={p.minRows ?? 2} maxLength={p.maxLength ?? prop.maxLength} onChange={(e) => type(e.currentTarget.value)} onBlur={commit} data-sk-editor="text" />;
+    return <Textarea {...common} placeholder={prop.placeholder} value={textValue} autosize minRows={p.minRows ?? (p.cell ? 1 : 2)} maxLength={p.maxLength ?? prop.maxLength} onChange={(e) => type(e.currentTarget.value)} onBlur={commit} data-sk-editor="text" />;
   }
   return (
     <TextInput
@@ -199,7 +202,7 @@ export function FieldEditor(p: FieldEditorProps) {
       inputMode={prop && NUMERIC.test(prop.edmType) ? 'decimal' : undefined}
       rightSection={p.unit ? <span className="sk-field__unit">{p.unit}</span> : undefined}
       rightSectionWidth={p.unit ? 48 : undefined}
-      description={prop?.description}
+      description={p.cell ? undefined : prop?.description}
       onChange={(e) => type(e.currentTarget.value)}
       onBlur={commit}
       onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}

@@ -54,7 +54,7 @@ const renderOrder = (provider: MemoryProvider) => render(
     </SmartKitProvider>
   </MantineProvider>,
 );
-const find = <T extends Element = HTMLElement>(sel: string) => waitFor(() => { const e = document.querySelector<T>(sel); if (!e) throw new Error(`no ${sel}`); return e; });
+const find = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => waitFor(() => { const e = root.querySelector<T>(sel); if (!e) throw new Error(`no ${sel}`); return e; });
 const itemRows = () => document.querySelectorAll('[data-sk-section="Items"] [data-sk-row]');
 const startEditing = async () => {
   await waitFor(() => expect(document.querySelector('[data-sk-heading]')?.textContent).toBe('1'));
@@ -72,14 +72,13 @@ it('TECH-015 (template #14) a row created in a sub-table while editing is sent w
   renderOrder(provider);
   await startEditing();
   fireEvent.click(await find('[data-sk-section="Items"] [data-sk-action="Create"]'));
+  // a transient row in the table (D60: its cells are inputs): shown, highlighted, not saved
+  await waitFor(() => expect(itemRows().length).toBe(3));
   for (const [path, value] of [['Material', 'M1'], ['Plant', '1000'], ['OrderQuantity', '7']]) {
-    const field = await find<HTMLInputElement>(`[data-sk-create-field="${path}"] input`);
+    const field = await find<HTMLInputElement>(`[data-sk-cell-editor="${path}"] input:not([type="hidden"])`, itemRows()[0]!);
     fireEvent.change(field, { target: { value } });
     fireEvent.blur(field);
   }
-  fireEvent.click(document.querySelector('[data-sk-inline-create-submit]')!);
-  // a transient row: shown, highlighted, not saved
-  await waitFor(() => expect(itemRows().length).toBe(3));
   expect(create).not.toHaveBeenCalled();
   fireEvent.click(document.querySelector('[data-sk-save]')!);
   await waitFor(() => expect(document.querySelector('[data-sk-save]')).toBeNull());

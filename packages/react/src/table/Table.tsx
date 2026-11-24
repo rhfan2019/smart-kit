@@ -14,7 +14,7 @@
  */
 import { ActionIcon, Alert, Anchor, Button, Group, Menu, Modal, Popover, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import {
-  canGroup, canSubtotal, canTotal, capabilitiesFor, hierarchyOf, isAbortError, isHiddenFor, isSortable, keyPredicate, matches, messagesFromError, parseAnnotationPath, resolvePath, RolledBackError, sourceInfo, STANDARD_VARIANT_ID, withHiddenFilters, writeAll, TRANSIENT, TRANSIENT_ID,
+  canGroup, canSubtotal, canTotal, capabilitiesFor, createMessage, hierarchyOf, isAbortError, isHiddenFor, isSortable, keyPredicate, matches, messagesFromError, parseAnnotationPath, resolvePath, RolledBackError, sourceInfo, STANDARD_VARIANT_ID, withHiddenFilters, writeAll, TRANSIENT, TRANSIENT_ID,
   type ActionModel, type EntityTypeModel, type FieldModel, type FilterState, type MetaModel, type Message, type MessageType, type PresentationModel, type QueryRequest, type QuerySource, type Row, type SortItem, type TotalsEntry, type VariantContent,
 } from '@rhfan2019/smart-kit-core';
 import { useQueryClient } from '@tanstack/react-query';
@@ -32,7 +32,7 @@ import type { TitleLevel } from '../controls/types';
 import { typedText } from '../i18n/text';
 import { CreateDialog, createFields, createWith, useEditStrategy } from '../edit/editing';
 import { createPopupFields, NewObjectDialog } from '../edit/NewObjectDialog';
-import { Field, type FieldFormatOptions } from '../field/Field';
+import { Field, type Field$ChangeEvent, type FieldFormatOptions } from '../field/Field';
 import { fieldValue, getPath } from '../field/values';
 import { useMessages } from '../messages/MessageContext';
 import { DraftIndicator } from '../object/DraftIndicator';
@@ -44,7 +44,7 @@ import { useDynamicPage } from '../page/DynamicPage';
 import { exportRows } from './exportRows';
 import { TableP13nDialog } from './TableP13nDialog';
 import { useListQuery } from './useListQuery';
-import { InlineCreateRow } from './InlineCreateRow';
+import { cellEditState, CellErrors, EditableCell, isEditableColumnField } from './editableCells';
 import { TableCtx, useTableContext, type TableContextValue } from './tableContext';
 export { useTableContext, type TableContextValue };
 import { groupValueOf, Table as MTable, type $ColumnSettings as MColumn, type PopinLayout, type Priority } from './ResponsiveTable';
@@ -1203,6 +1203,8 @@ function TableCore(p: CoreSettings) {
   /** DeleteRestrictions/Deletable as a path: only rows where it is not false are deleted (FE deletableContexts). */
   const isDeletable = (row: Row) => !caps.deletablePath || getPath(row, caps.deletablePath) !== false;
   const [creating, setCreating] = useState(false);
+  // Create (the toolbar button, Ctrl+Enter): inline creation adds a row to the table, the other modes open their dialog or page
+  const startCreateRef = useRef<() => void>(() => setCreating(true));
   const [confirmDelete, setConfirmDelete] = useState<Row[] | null>(null);
   const canMassEdit = Boolean(p.massEdit) && caps.updatable && !hiddenBy(caps.updateHidden) && (!parent || editing) && Boolean(service.dataProvider.update) && p.selectionMode !== 'None' && p.selectionMode !== 'Single' && p.selectionMode !== 'ForceSingle';
   /** Draft lists edit the active objects without a draft (FE: the updatable contexts of a read-only draft table). */
@@ -1395,11 +1397,75 @@ function TableCore(p: CoreSettings) {
     else navigation?.toObject(path, service.name);
   }, [p, pathOf, navigation, service.name]);
 
+  // ------------------------------------------------------------------ editable cells (D60)
+  // FE MdcTableTemplate: in edit mode the fields of the columns are inputs where the row can change them
+  // (UIFormatters getEditMode). Direct save keeps the changes until Save (D55, FE sticky session); a draft sends each
+  // change to the draft instance at once (FE: the $auto group of a draft), one request after the other per row.
+  const editableCells = editing && Boolean(service.dataProvider.update) && !analytical;
+  const cellErrors = useRef(new CellErrors()).current;
+  const [cellEdits, setCellEdits] = useState<Record<string, Row>>({});
+  const cellQueue = useRef(new Map<string, Promise<void>>());
+  const cellEtags = useRef(new Map<string, string>());
+  useEffect(() => {
+    if (editing) return;
+    setCellEdits({});
+    cellErrors.clear();
+    cellEtags.current.clear();
+  }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const changeCell = (row: Row, f: FieldModel & { path: string }, e: Field$ChangeEvent) => {
+    const k = keyOf(row);
+    if (!e.isValid) {
+      cellErrors.set(k, f.path, t('edit.invalidNumber', { field: f.label }));
+      return;
+    }
+    cellErrors.set(k, f.path, undefined);
+    const patch: Row = { [f.path]: e.value };
+    const path = pathOf(row);
+    // the grid's own blocks (rowCountMode Fixed) are not the list rows: the row node shows the change
+    if (infinite) apiRef.current?.getRowNode(k)?.setData({ ...row, ...patch });
+    if (pending) {
+      pending.update(path, patch, row['@odata.etag'] as string | undefined);
+      return;
+    }
+    setCellEdits((x) => ({ ...x, [k]: { ...x[k], ...patch } }));
+    const run = (cellQueue.current.get(k) ?? Promise.resolve()).then(async () => {
+      try {
+        const r = await service.dataProvider.update!(path, patch, { etag: cellEtags.current.get(k) ?? row['@odata.etag'] as string | undefined });
+        if (r.etag) cellEtags.current.set(k, r.etag);
+        // the values the service computed show once no later change of the row is on its way
+        const last = cellQueue.current.get(k) === run;
+        setCellEdits((x) => ({ ...x, [k]: { ...x[k], ...(last ? r.row : {}), ...(r.etag ? { '@odata.etag': r.etag } : {}) } }));
+        if (r.messages?.length) messages?.add(r.messages);
+      } catch (err) {
+        const ms = messagesFromError(err);
+        cellErrors.set(k, f.path, ms.find((m) => m.type === 'error')?.message ?? (err as Error).message);
+        messages?.add(ms);
+      }
+    });
+    cellQueue.current.set(k, run);
+  };
+  const cellEditable = (c: ColumnItem) => editableCells && !c.render && isEditableColumnField(c.field);
+  const changeRef = useRef(changeCell);
+  changeRef.current = changeCell;
+  /** The cell of an editable column in edit mode (undefined: the column is shown as usual). */
+  const editCell = (c: ColumnItem, row: Row): ReactNode | undefined => {
+    if (!cellEditable(c) || groupOf(row)) return undefined;
+    const f = c.field as FieldModel & { path: string };
+    return (
+      <EditableCell
+        typeName={info.typeName} service={p.service} field={f} property={type.properties[f.path]} label={c.label} row={row} rowKey={keyOf(row)}
+        formatOptions={c.formatOptions} errors={cellErrors} updatable={caps.updatable} onChange={(r, x, e) => changeRef.current(r, x, e)}
+      />
+    );
+  };
+  /** Keys typed in a cell's input belong to it, not to the table (navigation, tree and group keys). */
+  const inCellEditor = (e: Event | null | undefined) => Boolean((e?.target as HTMLElement | null)?.closest?.('[data-sk-cell-editor]'));
+
   // Restore selection and scroll position (NAV-04).
   const stored = useStoredState<{ selectedKeys: string[]; firstRow: number }>(stateKey ? `${stateKey}:view` : undefined);
   const restore = useRef(stored.read());
 
-  const loadedRows = useMemo(() => (infinite ? [] : (gridGrouped ? groups.leaves : apply.withLate(list.rows)).map((r) => overrides[keyOf(r)] ?? r)), [infinite, gridGrouped, groups.leaves, list.rows, overrides, keyOf, apply.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loadedRows = useMemo(() => (infinite ? [] : (gridGrouped ? groups.leaves : apply.withLate(list.rows)).map((r) => { const o = overrides[keyOf(r)] ?? r; const e = cellEdits[keyOf(r)]; return e ? { ...o, ...e } : o; })), [infinite, gridGrouped, groups.leaves, list.rows, overrides, cellEdits, keyOf, apply.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const tree = useTree({ hierarchy, rows: loadedRows, tree: treeState, onToggleOpenState: p.onToggleOpenState });
   /** Rows that can be selected: not group headers; with `disableLeafSelection` no tree leaves. */
   const selectable = (row: Row | undefined) => Boolean(row) && !groupOf(row) && !(p.disableLeafSelection && isTree && latest.current.tree.nodeOf(row!)?.drillState === 'leaf');
@@ -1474,6 +1540,28 @@ function TableCore(p: CoreSettings) {
     return self;
   });
   const listRows = isTree ? tree.rows : loadedRows;
+  // Save checks the mandatory cells of the new rows kept until then (as the object page checks its own fields)
+  const shownRef = useRef({ rows: listRows, columns: visibleColumns });
+  shownRef.current = { rows: listRows, columns: visibleColumns };
+  useEffect(() => {
+    if (!pending || !editableCells) return;
+    return pending.addValidator(() => {
+      const out: Message[] = [];
+      for (const row of shownRef.current.rows) {
+        if (!row[TRANSIENT]) continue;
+        for (const c of shownRef.current.columns) {
+          if (!isEditableColumnField(c.field) || c.render || isHiddenFor(c.field, row)) continue;
+          const state = cellEditState(type.properties[c.field.path], row, { updatable: caps.updatable });
+          const v = row[c.field.path];
+          if (!state.editable || state.disabled || !state.required || (v !== undefined && v !== null && v !== '')) continue;
+          const text = t('edit.requiredField', { field: c.label });
+          cellErrors.set(keyOf(row), c.field.path, text);
+          out.push(createMessage('error', text, { source: 'client' }));
+        }
+      }
+      return out;
+    });
+  }, [pending, editableCells, type, caps.updatable, t, keyOf]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ------------------------------------------------------------------ totals and subtotals (docs/23)
   const totalsQuery = { service: p.service, source, filters, search: effectiveSearch, measures, revision: totalsRevision };
@@ -1562,7 +1650,7 @@ function TableCore(p: CoreSettings) {
     rows: infinite ? gridRows : listRows, selected,
     count: infinite ? gridCount : gridGrouped ? groups.leafCount : list.count,
     filters, search: effectiveSearch, sort,
-    refresh: () => { setOverrides({}); setTotalsRevision((n) => n + 1); if (infinite) setRefreshToken((n) => n + 1); else if (gridGrouped) setGroupsRevision((n) => n + 1); else list.refresh(); },
+    refresh: () => { setOverrides({}); setCellEdits({}); setTotalsRevision((n) => n + 1); if (infinite) setRefreshToken((n) => n + 1); else if (gridGrouped) setGroupsRevision((n) => n + 1); else list.refresh(); },
   };
   const onCountChange = p.onCountChange;
   useEffect(() => { onCountChange?.(ctx.count); }, [ctx.count, onCountChange]);
@@ -1626,7 +1714,7 @@ function TableCore(p: CoreSettings) {
         m.menu!.push(actionItem(a));
       } else base.push(actionItem(a));
     }
-    base.push({ id: 'Create', label: t('actions.create'), onPress: () => setCreating(true), hidden: !canCreate });
+    base.push({ id: 'Create', label: t('actions.create'), onPress: () => startCreateRef.current(), hidden: !canCreate });
     const copy = modelActions.find((x) => x.copy && !x.inline && !x.determining);
     if (copy) base.push({ ...actionItem(copy), label: copy.label || t('actions.copy') });
     base.push({
@@ -1835,12 +1923,45 @@ function TableCore(p: CoreSettings) {
     apiRef.current?.deselectAll();
     ctx.refresh();
   };
-  // Ctrl+Enter creates a new row in sub-tables (OP Create and edit subobjects).
   const sectionRef = useRef<HTMLElement>(null);
+  /**
+   * Inline creation (FE EditFlow createDialogInlineDocument, creationMode Inline): a new empty row at the top of the
+   * table (`createAtEnd`: at the end) whose cells are inputs, the first one focused (FE table.focusRow). Direct save
+   * keeps it as a transient row until Save (D55); a draft creates it in the draft at once (FE: POST to the draft).
+   */
+  const [focusKey, setFocusKey] = useState<string | undefined>(undefined);
+  const createInline = async () => {
+    if (pending) {
+      setFocusKey(pending.create(source, {}));
+      return;
+    }
+    try {
+      const r = await service.dataProvider.create!(source, {});
+      if (r.messages?.length) messages?.add(r.messages);
+      ctx.refresh();
+      setFocusKey(keyPredicate(type, r.row));
+    } catch (e) {
+      messages?.add(messagesFromError(e));
+    }
+  };
+  startCreateRef.current = () => (createMode === 'inline' && parent ? void createInline() : setCreating(true));
+  // runs after every render until the new row is there (grid rows render later)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!focusKey) return;
+    if (!editing) { setFocusKey(undefined); return; }
+    // the new row's first input, once it is rendered (responsive rows carry data-sk-row, grid rows row-id)
+    const rowsOf = [...(sectionRef.current?.querySelectorAll<HTMLElement>('tr[data-sk-row], .ag-row[row-id]') ?? [])].filter((x) => x.dataset.skRow === focusKey || x.getAttribute('row-id') === focusKey);
+    const input = rowsOf.map((x) => x.querySelector<HTMLElement>('[data-sk-cell-editor] input:not([type="hidden"]):not(:disabled), [data-sk-cell-editor] textarea:not(:disabled)')).find(Boolean);
+    if (!input) return;
+    input.focus();
+    setFocusKey(undefined);
+  });
+  // Ctrl+Enter creates a new row in sub-tables (OP Create and edit subobjects).
   useEffect(() => {
     const el = sectionRef.current;
     if (!el || !canCreate) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !(e.target as HTMLElement).closest('[data-sk-inline-create]')) { e.preventDefault(); setCreating(true); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); startCreateRef.current(); } };
     el.addEventListener('keydown', onKey);
     return () => el.removeEventListener('keydown', onKey);
   }, [canCreate, createMode]);
@@ -1854,7 +1975,7 @@ function TableCore(p: CoreSettings) {
     if (!el || !pasteOn) return;
     const onPaste = (e: ClipboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target?.closest('input, textarea, [contenteditable="true"], [data-sk-inline-create]')) return;
+      if (target?.closest('input, textarea, [contenteditable="true"]')) return;
       const text = e.clipboardData?.getData('text/plain');
       if (!text) return;
       e.preventDefault();
@@ -1902,8 +2023,8 @@ function TableCore(p: CoreSettings) {
   const statusColumn = draftList && !responsive && visibleColumns.some((c) => c.field?.kind === 'field' && Boolean(c.field.path) && ui.semanticKey.includes(c.field.path!));
   const statusMarker = statusColumn ? (row: Row) => <DraftIndicator row={row} iconOnly load={() => loadDraftAdmin(row)} /> : undefined;
   const cellMarker = statusColumn ? undefined : marker;
-  const latest = useRef({ ctx, p, navigate, sort, totalCell, groupCell, groupLines, tree, toggleGroup: groups.toggle });
-  latest.current = { ctx, p, navigate, sort, totalCell, groupCell, groupLines, tree, toggleGroup: groups.toggle };
+  const latest = useRef({ ctx, p, navigate, sort, totalCell, groupCell, groupLines, tree, toggleGroup: groups.toggle, editCell });
+  latest.current = { ctx, p, navigate, sort, totalCell, groupCell, groupLines, tree, toggleGroup: groups.toggle, editCell };
 
   // Frozen columns (grid tables); default the first.
   const frozen = p.disableColumnFreeze ? 0 : p.frozenColumnCount ?? 1;
@@ -1971,6 +2092,8 @@ function TableCore(p: CoreSettings) {
         resizable: true,
         // FE column hAlign (FieldHelper getColumnAlignment): header and cells follow the same alignment
         type: (c.align ? c.align === 'End' : columnAlignment(model, info.typeName, c.field) === 'End') ? 'rightAligned' : undefined,
+        // an input of an editable cell keeps its keys (typing, arrows, Enter, Tab), as FE's fields in a table
+        suppressKeyboardEvent: (params) => inCellEditor(params.event),
         cellRenderer: (params: { data?: Row; node?: { rowPinned?: string | null } }) => {
           if (params.node?.rowPinned) return latest.current.totalCell(c, i, params.data);
           const g = groupOf(params.data);
@@ -1979,7 +2102,7 @@ function TableCore(p: CoreSettings) {
           if (!row) return null;
           const content = (
             <span className={i === 0 && cellMarker ? 'sk-cell--with-marker' : undefined}>
-              {c.render ? c.render(row) : <Field typeName={info.typeName} service={p.service} metaPath={c.field!} row={row} formatOptions={c.formatOptions} cell />}
+              {c.render ? c.render(row) : latest.current.editCell(c, row) ?? <Field typeName={info.typeName} service={p.service} metaPath={c.field!} row={row} formatOptions={c.formatOptions} cell />}
               {i === 0 && cellMarker ? cellMarker(row) : null}
               {i === 0 && overridesRef.current[keyOf(row)] ? <span className="sk-table__changed" data-sk-changed-marker>{t('table.changedItem')}</span> : null}
             </span>
@@ -2010,7 +2133,7 @@ function TableCore(p: CoreSettings) {
     }
     return defs;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- column definitions depend on visible columns, sort indicator and navigability only
-  }, [visible.join('|'), allColumns, navigable, JSON.stringify(sort), intlLocale, timeZone, mode, Boolean(cellMarker), Boolean(statusMarker), gridGrouped, totalIds.join('|'), isTree, frozen, p.enableAutoColumnWidth, p.widthIncludingColumnHeader]);
+  }, [visible.join('|'), allColumns, navigable, JSON.stringify(sort), intlLocale, timeZone, mode, Boolean(cellMarker), Boolean(statusMarker), gridGrouped, totalIds.join('|'), isTree, frozen, p.enableAutoColumnWidth, p.widthIncludingColumnHeader, editableCells]);
   const overridesRef = useRef(overrides);
   overridesRef.current = overrides;
   // Tree grids: a node collapsed on the client keeps its row data; redraw the first column's toggles.
@@ -2156,7 +2279,6 @@ function TableCore(p: CoreSettings) {
   // `rowCount` (sap.ui.table.rowmodes): "Fixed" / "Interactive" exactly that many rows, "Auto" at least that many
   const rowsHeight = p.rowCount ? `calc(var(--sk-header-row-height) + ${p.rowCount} * var(--sk-row-height) + 2px)` : undefined;
   const rowsStyle = !rowsHeight || responsive ? undefined : fixedRows ? { flex: 'none', height: rowsHeight, minHeight: 0 } : mode === 'grid' ? { minHeight: rowsHeight } : undefined;
-  const inlineCreate = <InlineCreateRow service={p.service} typeName={info.typeName} fields={createFields(model, info.typeName, lineItem)} onCreate={createChild} onCancel={() => setCreating(false)} />;
   // FE QuickFilter showCounts: `$count` per quick filter, its conditions first
   const quickCounts = useQuickCounts({
     service: p.service, enabled: Boolean(p.quickVariantSelection?.showCounts) && executed && caps.countable, variants: quickVariants, revision: totalsRevision,
@@ -2219,7 +2341,7 @@ function TableCore(p: CoreSettings) {
       importance: (c.importance ?? c.field?.importance ?? (c.field?.isSemanticKey ? 'High' : 'Medium')) as Priority,
       hAlign: end ? 'End' : c.align === 'Center' ? 'Center' : undefined,
       // UI.Hidden of the record or its property as a path or an expression: the cell stays empty for that row (FE displayVisible)
-      cell: (row: Row) => (c.field?.kind === 'field' && !c.render && isHiddenFor(c.field, row) ? null : c.render ? c.render(row) : c.field ? <Field typeName={info.typeName} service={p.service} metaPath={c.field} row={row} formatOptions={c.formatOptions} cell={c.microChartSize !== undefined || c.showMicroChartLabel !== undefined ? { microChartSize: c.microChartSize, showMicroChartLabel: c.showMicroChartLabel } : true} /> : null),
+      cell: (row: Row) => (c.field?.kind === 'field' && !c.render && isHiddenFor(c.field, row) ? null : c.render ? c.render(row) : cellEditable(c) ? editCell(c, row) : c.field ? <Field typeName={info.typeName} service={p.service} metaPath={c.field} row={row} formatOptions={c.formatOptions} cell={c.microChartSize !== undefined || c.showMicroChartLabel !== undefined ? { microChartSize: c.microChartSize, showMicroChartLabel: c.showMicroChartLabel } : true} /> : null),
       ...mergeOf(c, (path) => resolvePath(model.entityTypes, info.typeName, path).property?.semanticObject),
       groupValue: c.field ? (row: Row) => fieldValue(valueCtx, c.field!, row).display || groupValueOf(c.field!.path ?? '')(row) : undefined,
     };
@@ -2370,9 +2492,10 @@ function TableCore(p: CoreSettings) {
         const ids = e.api.getColumnState().map((s) => s.colId).filter((id) => id !== '$nav' && !id.startsWith('ag-Grid'));
         setVisibleIds(ids);
       }}
-      onRowDoubleClicked={(e) => { if (navigable && e.data && !e.node.rowPinned && !groupOf(e.data)) navigate(e.data as Row); }}
+      onRowDoubleClicked={(e) => { if (inCellEditor(e.event)) return; if (navigable && e.data && !e.node.rowPinned && !groupOf(e.data)) navigate(e.data as Row); }}
       onCellKeyDown={(e: CellKeyDownEvent) => {
         const ev = e.event as KeyboardEvent | undefined;
+        if (inCellEditor(ev)) return;
         // Tree tables: "+" expands, "-" collapses the node of the focused row (sap.ui.table.TreeTable).
         // Group rows: "+" / "-" / Enter expand and collapse (sap.ui.table group headers).
         const g = groupOf(e.data);
@@ -2399,7 +2522,6 @@ function TableCore(p: CoreSettings) {
         {error ? (
           <Alert color="red" variant="light" className="sk-table__error" role="alert">{t('table.error', { message: error.message })}</Alert>
         ) : null}
-        {creating && createMode === 'inline' && parent && !p.creationMode?.createAtEnd ? inlineCreate : null}
         <div className="sk-table__body" style={rowsStyle} data-sk-row-count={p.rowCount}>
           {grid}
           {responsiveTable}
@@ -2407,7 +2529,6 @@ function TableCore(p: CoreSettings) {
           {p.showOverlay ? <div className="sk-table__overlay" data-sk-overlay><Text>{t('page.overlay')}</Text></div> : null}
           {p.busy || (list.isFetching && mode === 'auto' && list.rows.length === 0) ? <div className="sk-table__busy" role="status" aria-label={t('table.loading')} data-sk-busy /> : null}
         </div>
-        {creating && createMode === 'inline' && parent && p.creationMode?.createAtEnd ? inlineCreate : null}
         {preview ? (
           <div className="sk-table__show-all">
             <Anchor component="button" type="button" onClick={() => (p.onShowAll ? p.onShowAll() : parent && navigation?.toTable?.(parent.path, parent.navigation, service.name))} data-sk-show-all>

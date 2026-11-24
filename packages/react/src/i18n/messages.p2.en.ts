@@ -58,8 +58,6 @@ export const p2en = {
   'edit.conflict': 'Someone else has changed this. Reload it and try again.',
   'edit.conflictType': 'Someone else has changed this {type}. Reload it and try again.',
   'edit.reload': 'Reload',
-  'edit.createRow': 'Create',
-  'edit.newRow': 'New row',
   'edit.newItem': 'New {type}',
   'draft.switchDraft': 'Draft',
   'draft.switchSavedVersion': 'Saved Version',

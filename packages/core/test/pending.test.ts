@@ -99,4 +99,14 @@ describe('direct save with pending sub-table writes', () => {
     expect(s.pending!.size).toBe(0);
     expect(calls).toEqual([]);
   });
+
+  it('D60 validate runs the checks the sub-tables added (the mandatory cells of their new rows); a removed check no longer runs', () => {
+    const pending = new PendingChanges();
+    expect(pending.validate()).toEqual([]);
+    const remove = pending.addValidator(() => [{ id: 'm1', type: 'error', message: 'Enter a value', source: 'client' }]);
+    pending.addValidator(() => []);
+    expect(pending.validate().map((m) => m.message)).toEqual(['Enter a value']);
+    remove();
+    expect(pending.validate()).toEqual([]);
+  });
 });

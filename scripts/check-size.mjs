@@ -50,15 +50,16 @@ const MODULE_BUDGETS = {
   // (m/p13n panels), variant management and toolbar overflow groups; FilterBar the variant key methods.
   // 100 → 102 (D54, D55): the toolbar's end buttons in "More" on narrow tables, the pending sub-table writes
   // +1 KB (web-app-template 2026-11-23): noDataText, key texts of transient rows, qualified sub-table presentation, calendar locale
-  'v4/fe/macros/Table': 103, 'v4/fe/macros/TreeTable': 103, 'v4/fe/macros/Chart': 48, 'v4/fe/macros/FilterBar': 32,
+  // 103 → 104 (D60): editable cells in edit mode and inline creation as a table row (the old creation form is gone)
+  'v4/fe/macros/Table': 104, 'v4/fe/macros/TreeTable': 104, 'v4/fe/macros/Chart': 48, 'v4/fe/macros/FilterBar': 32,
   'kit/ConditionInput': 24, 'kit/ValueHelpDialog': 23,
   // stage 7 (D48): Chart's action groups (split button, AI marker); Timeline grew with the shared texts
   'suite/ui/commons/Timeline': 17,
   // stage 6 (D47): ListReport adds the New Object dialog, combined views, Control variant management; ObjectPage the
   // FE header action order, the stage 6 object page settings and Field's growth; ObjectPage 130 → 132 (D54, D55: the
   // automatic sub-table type and the pending sub-table writes); ListReport 140 → 142 (D56: column widths by content,
-  // sap.m.table.Util.calcColumnWidth)
-  'v4/fe/templates/ListReport': 142, 'v4/fe/templates/ObjectPage': 133,
+  // sap.m.table.Util.calcColumnWidth); both +1 (D60: the table's editable cells)
+  'v4/fe/templates/ListReport': 143, 'v4/fe/templates/ObjectPage': 134,
 };
 
 /** Budgets for what an application ships when it imports only this (React and React DOM excluded). */

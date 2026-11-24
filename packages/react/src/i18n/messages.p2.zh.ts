@@ -61,8 +61,6 @@ export const p2zh: { [K in keyof typeof p2en]: string } = {
   'edit.conflict': '已被别人改过，请重新加载后再试。',
   'edit.conflictType': '这个{type}已被别人改过，请重新加载后再试。',
   'edit.reload': '重新加载',
-  'edit.createRow': '创建',
-  'edit.newRow': '新行',
   'edit.newItem': '新建{type}',
   'draft.switchDraft': '草稿',
   'draft.switchSavedVersion': '保存的版本',

@@ -1087,3 +1087,22 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 2. **第 16 项 层级查询**（模板 access.md 6.3）：smart-kit-server 现在能处理树表的 `$apply=[ancestors(…filter()/search()…,keep start)/][orderby(…)/]com.sap.vocabularies.Hierarchy.v1.TopLevels(…)`（新文件 `hierarchy.ts`）。服务端按请求的 `$select`、`$expand` 和 `orderby` 一次读出实体集的全部节点（数据范围、授权、格式化照常；计算属性不读），按 `ancestors` 的筛选、搜索找出匹配的节点，再用和 core 内存数据源相同的算法给出可见节点、DrillState、DistanceFromRoot、LimitedDescendantCount、Matched、MatchedDescendantCount，最后分页、计数。限制：父导航要有参照约束（父节点 id 是一个属性），节点最多 `maxHierarchyNodes`（默认 100000），超过时返回 501。模板可以去掉浏览器里的 `withTreeInMemory`。
 3. **第 18 项 副作用**：在直接保存下不做。没有服务端会话，保存前算不出联动的值；保存后整页本来就会重读。和草稿一起再议。
 4. **测试**：服务端 `write.test.ts`（PostgreSQL 上，`returnEntity` 的正常和出错情况）、`hierarchy.test.ts`（用 core 生成的真实请求，结果与内存数据源逐行一致：只显示根、展开一层、单个节点展开或收起、全部展开，以及带筛选）。handler 里接线的那段没有数据库层面的测试（PG 测试库没有层级表），由模板在真实服务上验证。单元测试全部通过（AL-06 偶发失败，单独重跑通过）、`e2e:pg` 151 条通过。服务端体积 34 → 36 KB。
+
+## D60 对象页子表的行内编辑（2026-11-23）
+
+**用户**：开发对象页子表的行内编辑；先读 Fiori 的文档和源码再做。D56 第 13 项（“子表行内新建是表格上方的表单”）当时没做，D58 用户说暂缓，这次做。
+
+**依据（FE 1.154 源码，`.cache/ui5/1.154.0`）**：
+- `macros/table/MdcTableTemplate`：表格不是只读时，列里的 `macros:Field` 不写 `editMode`，由 `core/templating/UIFormatters` 的 `getEditMode` / `getEditableExpression` 按行决定：计算属性、键、不可变属性、FieldControl 为 ReadOnly 的不可编辑（显示为文本）；键和不可变属性在新行（`UI.IsTransientBinding` / `UI.IsInactive`）上可编辑；`UpdateRestrictions` 不允许更新时只有新行可编辑；Inapplicable 显示为禁用。
+- `core/controllerextensions/EditFlow` 的 `createDialogInlineDocument`（creationMode `Inline`）：不弹对话框（`TransactionHelper` 的 `canHaveDialog` 排除 Inline），在表格里建一行（`createAtEnd` 为 false 时在最前），建好后 `table.focusRow` 聚焦这一行。
+- 草稿下字段改动走 `$auto` 组，立刻 PATCH 草稿实例；sticky 会话下新行是 transient 上下文，“保存”时一起提交（D55）。
+
+**做法（按建议）**：
+1. **单元格可编辑**：表格 `readOnly={false}`（对象页编辑状态的子表）时，普通属性列（没有链接、动作、字段组、导航路径、数据点、图表）按行用 `Field` 的编辑器显示，规则同上（新文件 `table/editableCells.tsx`：`cellEditState`、`EditableCell`、`CellErrors`）。不能改的单元格照常显示文本。分析表不编辑（FE 分析表也只读）。网格表里输入框自己处理按键（`suppressKeyboardEvent`），Enter、“+”“-” 不再触发导航或树的展开。
+2. **改动写到哪里**：直接保存（有 `PendingChanges`，D55）记进待提交，“保存”时随主记录一起发，“取消”丢弃；没有待提交的（草稿）每次改动立刻 PATCH 子表行，同一行的改动按顺序发，用上一次返回的 ETag；服务端算出的值（例如净值）在这一行没有后续改动时显示。数字格式不对时不提交，在单元格里提示。
+3. **行内新建**：creationMode `Inline`（对象页子表没有子页面路由时的默认）不再在表格上方打开表单（删除 `InlineCreateRow`），而是像 FE 一样在表格里加一行空的可编辑行：直接保存时是 transient 行（排在最前，`createAtEnd` 时最后），草稿时立刻 POST 到草稿；新行的第一个输入框获得焦点。Ctrl+Enter 同“新建”。
+4. **保存前检查新行**：core `PendingChanges` 加 `addValidator` / `validate`；子表登记检查，对象页“保存”时把新行里空着的必填单元格（Mandatory、FieldControl Mandatory）和主记录的字段一起检查，有错时不保存、在单元格里提示。草稿的新行按 FE 由服务端在激活时检查。
+5. **不做的**：InlineCreationRows（表格末尾一直显示的占位行，要非活动上下文）仍按 D48 长期偏差，DV-op6-108～110 的理由改成“和 Inline 一样在表格里加一行”；字段组、连接字段里的字段仍只显示；列表页的 `inlineEdit` 不在范围内。
+6. **顺带**：D59（a30d424）加的表格 `noDataText` 没有登记偏差，`check:ui5` 报 4 条未登记，补登为 kit-extension（DV-table-143、144，DV-lr7-201，DV-op7-201）。
+
+**测试**：新增 `op-cell-edit.test.tsx`（显示态没有输入框；编辑态可编辑与不可编辑的列；改动到“保存”才发、“取消”丢弃；数字格式错误；新建行在最前、键和不可变属性可编辑、聚焦；必填检查拦住保存，填好后随保存创建；没有待提交时立刻 PATCH 且按顺序带新 ETag；草稿式的行内新建立刻 POST 并聚焦），core `pending.test.ts` 加检查函数；`object-save.test.tsx`、端到端 P2-OP-22、TECH-015 改用表格里的新行，新增端到端 D60（改单元格、保存后才写入）。在示例里用浏览器看过响应式子表、网格子表（输入、方向键、Tab）和草稿服务（改动立刻 PATCH）。单元测试全部通过（AL-06 偶发失败，单独重跑通过），`check:ui5` 0 条未登记。**体积**：Table / TreeTable 103 → 104 KB，ListReport 142 → 143 KB，ObjectPage 133 → 134 KB（原因写在 `check-size.mjs`）。

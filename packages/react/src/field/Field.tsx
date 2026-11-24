@@ -358,7 +358,7 @@ export function Field(props: $FieldSettings) {
         property={v.property} value={v.value} onChange={change} onLiveChange={props.onLiveChange ? (text) => props.onLiveChange?.({ value: text }) : undefined}
         label={props['aria-label'] ?? field.label} unit={v.unit} error={props.error ?? message} required={edit.required} disabled={!enabled || edit.disabled}
         id={props.id} service={props.service} showLabel={props.showLabel} minRows={fo.textLinesEdit} maxLength={fo.textMaxLength}
-        typeName={typeName} path={mainPath} displayValue={edited ? v.formatted : v.display}
+        typeName={typeName} path={mainPath} displayValue={edited ? v.formatted : v.display} cell={Boolean(props.cell)}
       />
     );
   }
