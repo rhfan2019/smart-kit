@@ -289,8 +289,11 @@ export interface ManifestSideContent {
 /** A custom sub-section, or the override of an annotation sub-section (ManifestSubSection). */
 export interface ManifestSubSection {
   title?: string;
-  /** Content (FE: the fragment name). */
-  template?(row: Row | undefined): ReactNode;
+  /**
+   * Content (FE: the fragment name). `state.isEditable`: the page is being edited (FE: the fragment's `ui>/isEditable`),
+   * so the content follows the page's Edit / Save instead of having its own.
+   */
+  template?(row: Row | undefined, state: CustomContentState): ReactNode;
   position?: Position;
   /** @defaultValue true */
   visible?: boolean | ((row: Row | undefined) => boolean);
@@ -310,11 +313,17 @@ export interface ManifestSubSection {
   blocks?: { id: string; columns: 1 | 2 | 3; more?: boolean; content: ReactNode }[];
 }
 
+/** State of the object page a custom section's content gets (FE: the `ui` model of the fragment). */
+export interface CustomContentState {
+  /** The page is being edited or created (FE `ui>/isEditable`). */
+  isEditable: boolean;
+}
+
 /** A custom section, or the override of an annotation section (ManifestSection). */
 export interface ManifestSection {
   title?: string;
-  /** Content of a section without sub-sections (FE: the fragment name). */
-  template?(row: Row | undefined): ReactNode;
+  /** Content of a section without sub-sections (FE: the fragment name); `state.isEditable` as for sub-sections. */
+  template?(row: Row | undefined, state: CustomContentState): ReactNode;
   position?: Position;
   /** @defaultValue true */
   visible?: boolean | ((row: Row | undefined) => boolean);

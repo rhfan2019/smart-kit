@@ -1049,3 +1049,23 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 4. **限制**：`rowCountMode` 为 Fixed 的网格子表用无限行模型（逐块向服务端取），看不到待提交的新行；默认的响应式子表和网格子表的 auto 模式都能看到。
 5. **体积**：Table / TreeTable 100 → 102 KB、ObjectPage 130 → 132 KB（超了 0.3～0.5 KB，原因写在 `check-size.mjs`）。新公开模块 `kit/PendingChangesProvider`（默认导出 provider，另有 `usePendingChanges`），模板只能引用公开模块，对象页经它提供。
 6. **测试**：core `pending.test.ts`（叠加显示、顺序、只改子表时不 PATCH 主记录、逐条发送失败后的重试、`$batch` 一次发出、取消）；react `object-save.test.tsx`（行内新建的行保存时才 POST；删除的行先隐藏、取消后恢复且不发 DELETE）；端到端 P2-OP-22 改为保存后条数才 +1，新增 TECH-015（取消丢弃新行；改字段加新行一次保存成功）。
+
+## D56 模板清单的其余缺陷（2026-11-23）
+
+**用户**：继续修其他的问题；修的过程中不跑端到端测试。逐条对照 FE 1.154 / SAPUI5 1.154 源码，一致的不改。
+
+| # | 问题 | 结论 |
+| --- | --- | --- |
+| 2 | 网格表、树表的列宽不按内容 | **修**：按 FE `enableAutoColumnWidth`（桌面默认开）移植 `sap.m.table.Util` 的 `calcTypeWidth`、`calcHeaderWidth`、`calcColumnWidth`（新文件 `table/columnWidth.ts`）：字符串按 MaxLength，日期、时间按本地格式的样例，数字按精度和小数位的最大值；文本排列时加上文本属性，单位另加；字段组取最宽的一个；表头按内容截断，`widthIncludingColumnHeader` 时全算。原来日期一律 130px、数字 150px。 |
+| 4 | 响应式表收列留下靠左的列 | **不改**：`sap.m.Table._configureAutoPopin` 按 High、Medium（None 算 Medium）、Low 分组，同组按原顺序，左边的列留得久；smart-kit 的 `autoPopinWidths` 与之一致。要留某列应给更高的 `UI.Importance`。 |
+| 5 | 手机宽度下页头溢出 | **修**：窄屏时页头改成纵向排列，却仍是 `align-items: flex-start`，分面容器按内容撑宽；改为 `stretch`，分面 `max-width: 100%`，表单分面的值可折行。375 宽实测不再横向溢出。 |
+| 6 | 自定义区块的动作在内容左上、拿不到编辑状态 | **修**：自定义子区块的 `actions` 放进子区块标题栏右侧（`sap.uxap.ObjectPageSubSection` 的 `actions`）；标题不显示时也画标题栏放动作（同 uxap）。`template(row, state)` 多了 `state.isEditable`（FE 片段的 `ui>/isEditable`，新类型 `CustomContentState`），区块跟着对象页的编辑和保存，不用自己放“编辑”。 |
+| 7 | 三种区块的标题做法不一致 | 随第 6 项，有动作的自定义区块也有了标题栏；子表标题在表格工具栏、区块标题在卡片外是 FE 的结构，不改。 |
+| 8 | 页头带图标的状态和标签基线差几像素 | **修**：`.sk-field` 是 `inline-flex` 且居中对齐，基线取了第一个子元素（图标）的底边；改为按基线对齐、图标自己居中。另：快速查看链接用了按钮的 14px 字号，改为继承（低了 3px）。表单块和关键值块的行对不齐是两种分面的结构不同，不改。 |
+| 9 | “名称 (编码)”在连字符处折行 | **不改**：浏览器对整段文本的正常断行，sap.m.Text 相同；列宽够时不折（第 2 项）。 |
+| 10 | 表格行高 30～32 | **修**：网格表用了 `--sk-row-height`，响应式表的单元格只有内边距；按 sap.m.ColumnListItem（cozy 3rem、compact 2rem，单元格居中）给行和表头加上密度的行高。模板把 `--sk-size-row-*` 映射成 44px，现在生效。 |
+| 11 | 行内动作不认 `UI.Hidden` 路径 | **已修**（D53，7f642a9）：模板生成的 `Path` 写法 core 能读到，两种表格都按行隐藏；模板重新安装后生效。 |
+| 12 | 编辑时页脚还显示批准、拒绝 | **不改**：FE 页脚的决定性动作只按 `UI.Hidden` 决定显示（`HeaderAndFooterAction.getDataFieldAnnotationAction`），编辑时照样显示。要隐藏用 `UI.Hidden`。 |
+| 13 | 子表行内新建是表格上方的表单 | **没做**：FE 的 Inline / InlineCreationRows 是表格里可编辑的空行，需要表格单元格可编辑，是单独的功能。 |
+
+**体积**：ListReport 140 → 142 KB（列宽算法）。**测试**：`column-width.test.ts`、`op-custom-section.test.tsx`；单元测试全部通过；页头溢出、行高、基线在示例里用浏览器量过。按用户要求没跑端到端测试。

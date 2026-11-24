@@ -260,9 +260,10 @@ function SubSectionView({ o, sectionId, sub, showTitle }: { o: ViewOptions; sect
   const Title = tagOf(o.level, 1);
   return (
     <div className="sk-subsection" id={SECTION_ELEMENT_ID(o.scope, `${sectionId}::sub::${sub.id}`)} tabIndex={-1} data-sk-subsection={sub.id}>
-      {showTitle && !sub.isTable ? (
+      {/* sap.uxap.ObjectPageSubSection: the title bar is there for a visible title or for actions */}
+      {(showTitle || sub.actions) && !sub.isTable ? (
         <div className="sk-subsection__header">
-          <Title className="sk-subsection__title">{sub.count === undefined ? sub.title : `${sub.title} (${sub.count})`}</Title>
+          {showTitle ? <Title className="sk-subsection__title">{sub.count === undefined ? sub.title : `${sub.title} (${sub.count})`}</Title> : null}
           {sub.actions ? <div className="sk-subsection__actions">{sub.actions}</div> : null}
         </div>
       ) : null}

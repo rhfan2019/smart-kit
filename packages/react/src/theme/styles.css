@@ -14,7 +14,10 @@
 .sk-dialog-footer { margin-top: var(--sk-space-5); }
 
 /* ---------------------------------------------------------------- fields and status */
-.sk-field { display: inline-flex; align-items: center; gap: var(--sk-space-2); min-width: 0; max-width: 100%; }
+.sk-field { display: inline-flex; align-items: baseline; gap: var(--sk-space-2); min-width: 0; max-width: 100%; }
+/* the icon (criticality) is centred and takes no part in the baseline: the field's baseline is its text's, so a status
+   with an icon lines up with the label next to it (it was the icon's bottom edge, a few pixels low) */
+.sk-field > .sk-icon { align-self: center; }
 .sk-field__value { overflow: hidden; text-overflow: ellipsis; }
 .sk-field--multiline .sk-field__value { white-space: pre-wrap; }
 .sk-field--key .sk-field__value { font-weight: var(--sk-font-weight-bold); }
@@ -132,18 +135,20 @@
 .sk-object-header { display: flex; align-items: flex-start; gap: var(--sk-space-6); }
 .sk-object-header__avatar { flex: none; }
 .sk-object-header__facets { display: flex; flex-wrap: wrap; gap: var(--sk-space-4) var(--sk-space-7); flex: 1 1 auto; min-width: 0; }
+/* a facet never gets wider than the header (phones: text facets, long form values) */
+.sk-object-header__facets > * { max-width: 100%; }
 .sk-object-avatar { background: var(--sk-avatar-palette); }
 .sk-object-avatar--initials .mantine-Avatar-placeholder { background: var(--sk-avatar-palette); color: var(--sk-color-text); font-weight: var(--sk-font-weight-bold); }
 .sk-facet { display: flex; flex-direction: column; gap: var(--sk-space-2); min-width: 0; }
 .sk-facet__title { font-weight: var(--sk-font-weight-bold); font-size: var(--sk-text-small); color: var(--sk-color-text); }
 .sk-facet__pairs { margin: 0; display: flex; flex-direction: column; gap: var(--sk-space-1); }
-.sk-facet__pair { display: flex; gap: var(--sk-space-2); align-items: baseline; }
+.sk-facet__pair { display: flex; gap: var(--sk-space-2); align-items: baseline; min-width: 0; }
 .sk-facet__pair dt { color: var(--sk-color-text-muted); font-size: var(--sk-text-small); }
-.sk-facet__pair dd { margin: 0; font-size: var(--sk-text-small); }
+.sk-facet__pair dd { margin: 0; font-size: var(--sk-text-small); min-width: 0; overflow-wrap: anywhere; }
 .sk-facet__kpi { display: flex; align-items: baseline; gap: var(--sk-space-2); }
 .sk-facet__kpi-value { font-size: var(--sk-facet-kpi-size); font-weight: var(--sk-font-weight-light); line-height: 1.1; }
 .sk-facet__kpi-unit { color: var(--sk-color-text-muted); }
-.sk-facet--text { width: var(--sk-size-facet-text); }
+.sk-facet--text { width: var(--sk-size-facet-text); max-width: 100%; }
 .sk-facet--progress { min-width: calc(var(--sk-size-column-min) * 1.5); }
 .sk-anchorbar { display: flex; align-items: center; gap: var(--sk-space-2); padding: 0 var(--sk-space-page-x); min-height: var(--sk-size-anchorbar); }
 .sk-anchorbar--select { padding: var(--sk-space-2) var(--sk-space-page-x); }
@@ -194,7 +199,8 @@
 
 @media (max-width: 599px) {
   .sk-dynamic-page__title-row { flex-wrap: wrap; }
-  .sk-object-header { flex-direction: column; gap: var(--sk-space-4); }
+  /* stretch: the facets take the header's width, not their content's (they overflowed the page) */
+  .sk-object-header { flex-direction: column; align-items: stretch; gap: var(--sk-space-4); }
   .sk-filterbar__fields { grid-template-columns: 1fr; }
 }
 
@@ -402,6 +408,10 @@
 .sk-rtable__table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--sk-text-body); }
 .sk-rtable__table th { position: sticky; top: calc(var(--sk-sticky-offset) + var(--sk-tabs-height) + var(--sk-table-toolbar-height)); z-index: 1; background: var(--sk-table-header-bg); text-align: left; font-weight: var(--sk-font-weight-medium); color: var(--sk-color-text-muted); padding: var(--sk-space-2) var(--sk-space-3); border-bottom: var(--sk-size-border) solid var(--sk-color-border); white-space: nowrap; }
 .sk-rtable__table td { padding: var(--sk-space-2) var(--sk-space-3); border-bottom: var(--sk-size-border) solid var(--sk-color-border); vertical-align: top; }
+/* the row height of the density (sap.m.ColumnListItem: at least 3rem cozy, 2rem compact; cells in the middle); a table
+   cell's height is its minimum. Pop-in rows keep their own height. */
+.sk-rtable__row > td { height: var(--sk-row-height); vertical-align: middle; }
+.sk-rtable__table thead th { height: var(--sk-header-row-height); }
 .sk-rtable__table [data-sk-cell]:focus-visible { outline: var(--sk-size-accent-line) solid var(--sk-color-focus); outline-offset: calc(-1 * var(--sk-size-accent-line)); }
 :root:not([data-sk-input='keyboard']) .sk-rtable__table [data-sk-cell]:focus-visible { outline: none; }
 .sk-rtable__row--nav { cursor: pointer; }
@@ -537,7 +547,7 @@ tr.sk-rtable__total > * { position: sticky; top: auto; bottom: 0; z-index: 2; bo
 .sk-fcl[data-resizing] { user-select: none; cursor: col-resize; }
 .sk-fcl__column[hidden] { display: none; }
 .sk-fcl__column > .sk-list-report { height: 100%; }
-.sk-quickview__link { display: inline; color: var(--sk-color-link); }
+.sk-quickview__link { display: inline; color: var(--sk-color-link); font: inherit; }
 .sk-quickview__link:hover { text-decoration: underline; }
 .sk-quickview__group { margin: 0 0 var(--sk-space-2); display: flex; flex-direction: column; gap: var(--sk-space-1); }
 .sk-anchorbar__list { scroll-behavior: smooth; }

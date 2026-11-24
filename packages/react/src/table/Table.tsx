@@ -27,6 +27,7 @@ import { lazy, Suspense, useCallback, useContext, useEffect, useImperativeHandle
 import { actionPaths, isActionAvailable, useActionRunner, type ActionResult } from '../actions/useActionRunner';
 import { useService, useSmartKit, useText } from '../context/SmartKitProvider';
 import { usePendingChanges } from '../edit/pending';
+import { calcColumnWidth, calcTypeWidth, measureText } from './columnWidth';
 import type { TitleLevel } from '../controls/types';
 import { typedText } from '../i18n/text';
 import { CreateDialog, createFields, createWith, useEditStrategy } from '../edit/editing';
@@ -1881,8 +1882,37 @@ function TableCore(p: CoreSettings) {
   const frozen = p.disableColumnFreeze ? 0 : p.frozenColumnCount ?? 1;
   /** Width of a column: by its content type (`enableAutoColumnWidth`), at least its header (`widthIncludingColumnHeader`). */
   const autoWidth = (c: ColumnItem, edmType: string | undefined) => {
-    const base = p.enableAutoColumnWidth === false ? 200 : defaultWidth(c.field, edmType);
-    return c.widthIncludingColumnHeader ?? p.widthIncludingColumnHeader ? Math.max(base, c.label.length * 8 + 48) : base;
+    const withHeader = c.widthIncludingColumnHeader ?? p.widthIncludingColumnHeader;
+    if (p.enableAutoColumnWidth === false) return withHeader ? Math.max(200, c.label.length * 8 + 48) : 200;
+    // FE enableAutoColumnWidth (on by default): sap.m.table.Util.calcColumnWidth of the values' types (./columnWidth)
+    const widths = contentWidths(c.field);
+    if (!widths) {
+      const base = defaultWidth(c.field, edmType);
+      return withHeader ? Math.max(base, c.label.length * 8 + 48) : base;
+    }
+    return calcColumnWidth(widths.values, c.label, { truncateLabel: !withHeader, headerGap: true, verticalArrangement: widths.vertical, treeColumn: isTree && visibleColumns[0] === c });
+  };
+  /** Widths (rem) of what a column shows: a value with its text (text arrangement) and unit, or the fields of a field group. */
+  const contentWidths = (f: FieldModel | undefined): { values: number[]; vertical?: boolean } | undefined => {
+    if (!f) return undefined;
+    const propOf = (path: string | undefined) => (path ? resolvePath(model.entityTypes, info.typeName, path).property : undefined);
+    const one = (path: string | undefined): number[] | undefined => {
+      const prop = propOf(path);
+      if (!prop) return undefined;
+      const text = prop.text ? propOf(prop.text) : undefined;
+      const arrangement = prop.textArrangement ?? 'TextFirst';
+      const own = calcTypeWidth(prop, intlLocale, {}, [t('common.yes'), t('common.no')]);
+      const out = !text ? [own] : arrangement === 'TextOnly' ? [calcTypeWidth(text, intlLocale)] : arrangement === 'TextSeparate' ? [own] : [calcTypeWidth(text, intlLocale), own];
+      // a unit or currency shown after the amount
+      if (prop.unit) out.push(measureText('EUR'));
+      return out;
+    };
+    if (f.kind === 'field' && !f.action && !f.navigationPath) return one(f.path) ? { values: one(f.path)! } : undefined;
+    if (f.kind === 'fieldGroup') {
+      const parts = (f.fields ?? []).map((x) => (x.kind === 'field' ? one(x.path) : undefined));
+      return parts.every(Boolean) && parts.length ? { values: parts.map((x) => x!.reduce((a, b) => a + b + 0.5, -0.5)), vertical: true } : undefined;
+    }
+    return undefined;
   };
   const colDefs = useMemo<ColDef[]>(() => {
     const defs: ColDef[] = visibleColumns.map((c, i) => {

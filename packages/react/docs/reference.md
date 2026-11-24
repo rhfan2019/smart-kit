@@ -14523,7 +14523,7 @@ A custom section, or the override of an annotation section (ManifestSection).
 | Member | Required | Type | Description |
 | --- | --- | --- | --- |
 | `title` |  | `string` |  |
-| `template` |  | `(row: Row \| undefined) => ReactNode` | Content of a section without sub-sections (FE: the fragment name). |
+| `template` |  | `(row: Row \| undefined, state: CustomContentState) => ReactNode` | Content of a section without sub-sections (FE: the fragment name); `state.isEditable` as for sub-sections. |
 | `position` |  | `Position` |  |
 | `visible` |  | `boolean \| ((row: Row \| undefined) => boolean)` |  |
 | `subSections` |  | `Record&lt;string, ManifestSubSection>` |  |
@@ -14549,7 +14549,7 @@ A custom sub-section, or the override of an annotation sub-section (ManifestSubS
 | Member | Required | Type | Description |
 | --- | --- | --- | --- |
 | `title` |  | `string` |  |
-| `template` |  | `(row: Row \| undefined) => ReactNode` | Content (FE: the fragment name). |
+| `template` |  | `(row: Row \| undefined, state: CustomContentState) => ReactNode` | Content (FE: the fragment name). `state.isEditable`: the page is being edited (FE: the fragment's `ui>/isEditable`), so the content follows the page's Edit / Save instead of having its own. |
 | `position` |  | `Position` |  |
 | `visible` |  | `boolean \| ((row: Row \| undefined) => boolean)` |  |
 | `actions` |  | `Record&lt;string, ManifestAction>` | Toolbar actions of the sub-section. |

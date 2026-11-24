@@ -48,7 +48,7 @@ import type {
 } from './ObjectPageSettings';
 
 export type {
-  ActionAfterExecutionConfiguration, Context, HeaderFooterManifestAction, ManifestAction, ManifestHeaderFacet, OverflowGroupConfiguration, OverflowToolbarPriority, ManifestSection, ManifestSideContent, ManifestSubSection, NavigationSettingsConfiguration,
+  ActionAfterExecutionConfiguration, Context, CustomContentState, HeaderFooterManifestAction, ManifestAction, ManifestHeaderFacet, OverflowGroupConfiguration, OverflowToolbarPriority, ManifestSection, ManifestSideContent, ManifestSubSection, NavigationSettingsConfiguration,
   NavigationTargetConfiguration, ObjectPage$ActionPressEvent, ObjectPage$TableActionPressEvent, ObjectPageContent, ObjectPageHeaderContent,
   ObjectPageManifestSettings, Position, TableCreationModeConfiguration, TableManifestAction, TableManifestColumn, TableManifestConfiguration,
   TableManifestSettingsConfiguration,
@@ -796,12 +796,12 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
     // A custom sub-section: the template, its actions and its side content (`sideContent`, shown by showSideContent).
     const customSub = (key: string, s: ManifestSubSection, title: string | undefined, base?: KSub): KSub | undefined => {
       if (!evaluate(s.visible, data)) return undefined;
-      const main = s.template ? s.template(data) : base?.content;
+      const main = s.template ? s.template(data, { isEditable: editing }) : base?.content;
+      // FE: the actions of a sub-section are its title bar's (sap.uxap.ObjectPageSubSection `actions`), on the right
       const toolbar = sectionToolbar(s.actions, s.overflowGroups);
       const side = s.sideContent && sideShown[key] ? s.sideContent.template(data) : undefined;
       const content = (
         <div className={['sk-custom-subsection', side ? 'sk-custom-subsection--side' : '', s.sideContent?.equalSplit ? 'sk-custom-subsection--equal' : ''].filter(Boolean).join(' ')} data-sk-custom-subsection={key}>
-          {toolbar}
           <div className="sk-custom-subsection__body">
             <div className="sk-custom-subsection__main">{main}</div>
             {side ? <aside className="sk-side-content" aria-label={title} data-sk-side-content={key}>{side}</aside> : null}
@@ -814,6 +814,7 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
         id: key,
         title: title ?? base?.title ?? '',
         content,
+        actions: toolbar ?? base?.actions,
         blocks: s.blocks ?? base?.blocks,
         partOfPreview: s.isPartOfPreview ?? base?.partOfPreview,
         lazy: s.enableLazyLoading ?? base?.lazy ?? lazyAll,

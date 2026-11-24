@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed (D56, web-app-template handoff)
+
+- Grid and tree table columns are as wide as their content (FE `enableAutoColumnWidth`, sap.m.table.Util `calcColumnWidth`): strings by MaxLength, dates and times by a sample in the locale's format, numbers by precision and scale; a Chinese date is no longer cut off and small number columns are narrow.
+- Object page header on phones: the facets keep within the page (they overflowed it).
+- Custom sub-sections: their `actions` are in the title bar on the right (sap.uxap.ObjectPageSubSection), also without a visible title; `template(row, state)` gets `state.isEditable` (FE `ui>/isEditable`, new type `CustomContentState`).
+- A status with a criticality icon lines up with its label; quick view links take the font of their place.
+- Responsive table rows have the density's row height (`--sk-row-height`, sap.m.ColumnListItem), cells centred.
+
 ### Changed (D54, web-app-template handoff)
 
 - Object page with direct save: what is created, deleted or mass-edited in a sub-table while editing is kept until **Save** and sent after the object's own `PATCH` in one change set; **Cancel** drops it (as Fiori elements does with a sticky session's transient rows; D55). New rows are shown first with an information highlight and do not navigate; deleted rows are hidden. Saving a changed field together with a new sub-table row no longer fails with 412. New in smart-kit-core: `PendingChanges`, `EditSession.pending`, `TRANSIENT`, `TRANSIENT_ID`.
