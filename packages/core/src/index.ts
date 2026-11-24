@@ -60,5 +60,6 @@ export { MemoryVariantStore, ODataVariantStore, STANDARD_VARIANT_ID, type ODataV
 export { MemoryPageStateStore, createSessionPageStateStore, type PageStateStore } from './state/pageState';
 export type { NavigationAdapter, NavigationTarget, SemanticTarget, SemanticTargetRequest } from './state/navigation';
 export { DirectEditStrategy, DraftEditStrategy, editStrategyFor, siblingPath, isDraftRow, type EditSession, type EditStrategy } from './state/edit';
+export { PendingChanges, TRANSIENT, TRANSIENT_ID } from './state/pending';
 
 export { formatValue, formatNumber, formatDate, formatDateTime, formatDateTimeWithTimezone, formatTimezone, formatTime, currencyDigits, type FormatOptions } from './format/format';

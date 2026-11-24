@@ -14,7 +14,7 @@
  */
 import { ActionIcon, Alert, Anchor, Button, Group, Menu, Modal, Popover, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import {
-  canGroup, canSubtotal, canTotal, capabilitiesFor, hierarchyOf, isAbortError, isHiddenFor, isSortable, keyPredicate, matches, messagesFromError, parseAnnotationPath, resolvePath, RolledBackError, sourceInfo, STANDARD_VARIANT_ID, withHiddenFilters, writeAll,
+  canGroup, canSubtotal, canTotal, capabilitiesFor, hierarchyOf, isAbortError, isHiddenFor, isSortable, keyPredicate, matches, messagesFromError, parseAnnotationPath, resolvePath, RolledBackError, sourceInfo, STANDARD_VARIANT_ID, withHiddenFilters, writeAll, TRANSIENT, TRANSIENT_ID,
   type ActionModel, type EntityTypeModel, type FieldModel, type FilterState, type MetaModel, type Message, type MessageType, type PresentationModel, type QueryRequest, type QuerySource, type Row, type SortItem, type TotalsEntry, type VariantContent,
 } from '@rhfan2019/smart-kit-core';
 import { useQueryClient } from '@tanstack/react-query';
@@ -26,6 +26,7 @@ import { ChevronDown, ChevronRight, Copy, Download, ListCollapse, ListTree, Maxi
 import { lazy, Suspense, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { actionPaths, isActionAvailable, useActionRunner, type ActionResult } from '../actions/useActionRunner';
 import { useService, useSmartKit, useText } from '../context/SmartKitProvider';
+import { usePendingChanges } from '../edit/pending';
 import type { TitleLevel } from '../controls/types';
 import { typedText } from '../i18n/text';
 import { CreateDialog, createFields, createWith, useEditStrategy } from '../edit/editing';
@@ -748,8 +749,15 @@ function FilterInfoPart() {
   );
 }
 
+/**
+ * sap.m.OverflowToolbar moves controls of the same priority from right to left (`_sortByPriorityAndIndex`): the table
+ * buttons at the end of the toolbar (copy, show details, settings, export, full screen; sap.ui.mdc.ActionToolbar `end`) go first. On a
+ * narrow toolbar (a phone, below 560px) they are therefore in "More" with the actions. Width 0: not laid out yet.
+ */
+const narrowToolbar = (width: number) => width > 0 && width < 560;
+
 function ActionsPart() {
-  const { actions, ctx, width } = useInternal();
+  const { actions, ctx, width, p, openP13n, exportNow, fullScreen, canCopy, copyNow, details } = useInternal();
   const t = useText();
   const btn = (a: ActionItem) => {
     const disabled = (a.requiresSelection && ctx.selected.length === 0) || (a.enabled ? !a.enabled(ctx.selected) : false);
@@ -777,6 +785,16 @@ function ActionsPart() {
   for (const a of shown) if (a.overflowGroup !== undefined && a.priority !== 'NeverOverflow' && shown.some((x) => x.overflowGroup === a.overflowGroup && !keep.has(x) && x.priority !== 'Disappear')) keep.delete(a);
   const inline = shown.filter((a) => keep.has(a));
   const overflow = shown.filter((a) => !keep.has(a) && a.priority !== 'Disappear').flatMap((a) => (a.menu ? a.menu.map((m, i) => (i === 0 ? { ...m, separator: a.separator } : m)) : [a]));
+  if (narrowToolbar(width)) {
+    const end: ActionItem[] = [];
+    if (canCopy) end.push({ id: '$copy', label: t('actions.copy'), requiresSelection: true, onPress: () => copyNow() });
+    if (details.available) end.push({ id: '$details', label: details.shown ? t('table.hideDetails') : t('table.showDetails'), onPress: () => details.toggle() });
+    if (p.personalization !== 'false') end.push({ id: '$settings', label: t('table.settings'), onPress: () => openP13n() });
+    if (p.enableExport !== false) end.push({ id: '$export', label: t('table.export'), onPress: () => exportNow() });
+    if (p.enableFullScreen) end.push({ id: '$fullScreen', label: fullScreen.on ? t('layout.exitFullScreen') : t('layout.fullScreen'), onPress: () => fullScreen.toggle() });
+    if (end.length && overflow.length) end[0] = { ...end[0]!, separator: true };
+    overflow.push(...end);
+  }
   return (
     <>
       {inline.map((a) => {
@@ -852,9 +870,9 @@ function ActionsPart() {
 }
 
 function SettingsPart() {
-  const { openP13n, p } = useInternal();
+  const { openP13n, p, width } = useInternal();
   const t = useText();
-  if (p.personalization === 'false') return null;
+  if (p.personalization === 'false' || narrowToolbar(width)) return null;
   return (
     <Tooltip label={t('table.settings')}>
       <ActionIcon onClick={openP13n} aria-label={t('table.settings')} data-sk-table-settings><Settings2 className="sk-icon" /></ActionIcon>
@@ -863,9 +881,9 @@ function SettingsPart() {
 }
 
 function ExportPart() {
-  const { exportNow, exporting, p } = useInternal();
+  const { exportNow, exporting, p, width } = useInternal();
   const t = useText();
-  if (p.enableExport === false) return null;
+  if (p.enableExport === false || narrowToolbar(width)) return null;
   return (
     <Tooltip label={exporting ? t('table.exporting') : t('table.export')}>
       <ActionIcon onClick={exportNow} loading={exporting} aria-label={t('table.export')} data-sk-table-export><Download className="sk-icon" /></ActionIcon>
@@ -886,12 +904,14 @@ function SearchPart() {
 }
 
 function CopyPart() {
-  const { copyNow, canCopy, ctx, copied } = useInternal();
+  const { copyNow, canCopy, ctx, copied, width } = useInternal();
   const t = useText();
   if (!canCopy) return null;
+  const status = copied ? <span className="sk-table__status" role="status" data-sk-copy-status>{copied}</span> : null;
+  if (narrowToolbar(width)) return status;
   return (
     <>
-      {copied ? <span className="sk-table__status" role="status" data-sk-copy-status>{copied}</span> : null}
+      {status}
       <Tooltip label={t('actions.copy')}>
         <ActionIcon onClick={copyNow} disabled={!ctx.selected.length} aria-label={t('actions.copy')} data-sk-table-copy><Copy className="sk-icon" /></ActionIcon>
       </Tooltip>
@@ -900,9 +920,9 @@ function CopyPart() {
 }
 
 function DetailsPart() {
-  const { details } = useInternal();
+  const { details, width } = useInternal();
   const t = useText();
-  if (!details.available) return null;
+  if (!details.available || narrowToolbar(width)) return null;
   const label = details.shown ? t('table.hideDetails') : t('table.showDetails');
   return (
     <Tooltip label={label}>
@@ -912,9 +932,9 @@ function DetailsPart() {
 }
 
 function FullScreenPart() {
-  const { p, fullScreen } = useInternal();
+  const { p, fullScreen, width } = useInternal();
   const t = useText();
-  if (!p.enableFullScreen) return null;
+  if (!p.enableFullScreen || narrowToolbar(width)) return null;
   const label = fullScreen.on ? t('layout.exitFullScreen') : t('layout.fullScreen');
   return (
     <Tooltip label={label}>
@@ -1081,6 +1101,8 @@ function TableCore(p: CoreSettings) {
   );
   const info = useMemo(() => sourceInfo(model, source), [model, source]);
   const type = model.entityTypes[info.typeName]!;
+  // a sub-table of an object page edited with direct save keeps its writes until Save (D55, FE sticky session)
+  const pending = usePendingChanges(parent?.path);
   const ui = model.ui[info.typeName]!;
   const caps = info.parentSet ? capabilitiesFor(model, info.parentSet, info.navigation) : capabilitiesFor(model, info.entitySet);
   const rowCountMode = p.rowCountMode ?? (parent ? 'Fixed' : 'Auto');
@@ -1310,7 +1332,7 @@ function TableCore(p: CoreSettings) {
     aggregationOnLeafLevel: p.analyticalConfiguration?.aggregationOnLeafLevel, pageSize: p.scrollThreshold ?? 100,
     display: (row) => groupDisplayRef.current(row), revision: groupsRevision,
   });
-  const list = useListQuery({
+  const listQuery = useListQuery({
     service: p.service, source, columns: fields, filters, search: effectiveSearch, sort, extraSelect, requestAtLeast: meta.presentation?.requestAtLeast,
     blockRequest: apply.blockRequest, onBlock: apply.received,
     pageSize: responsive ? p.threshold ?? 20 : Math.max(firstPage, own.loaded),
@@ -1318,6 +1340,16 @@ function TableCore(p: CoreSettings) {
     enabled: !infinite && executed && !gridGrouped,
     hierarchy: hierarchy ? { qualifier: hierarchy.qualifier, ...treeState.request } : undefined,
   });
+  // the pending writes shown: new (transient) rows first (FE inline creation; `createAtEnd` at the end), deleted rows
+  // left out, mass edits merged
+  const pendingRows = useMemo(
+    () => (pending && parent ? pending.apply(source, listQuery.rows, (r) => `${parent.path}/${parent.navigation}${keyPredicate(type, r)}`, { createAtEnd: p.creationMode?.createAtEnd }) : undefined),
+    [pending, pending?.version, source, listQuery.rows, type, p.creationMode?.createAtEnd], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const list = useMemo(
+    () => (pendingRows ? { ...listQuery, rows: pendingRows.rows, count: listQuery.count === undefined ? undefined : listQuery.count + pendingRows.added - pendingRows.removed } : listQuery),
+    [pendingRows, listQuery],
+  );
   // A new query starts a new selection (rows of the old result may be gone).
   const requestKey = JSON.stringify({ f: list.request.filters, s: list.request.search, o: list.request.orderBy });
   const firstRequest = useRef(requestKey);
@@ -1346,10 +1378,13 @@ function TableCore(p: CoreSettings) {
   const leafAggregated = analytical && Boolean(p.analyticalConfiguration?.aggregationOnLeafLevel);
   const allKeysShown = type.keys.filter((k) => k !== 'IsActiveEntity').every((k) => fields.some((f) => f.kind === 'field' && f.path === k));
   const leafEntities = !leafAggregated || allKeysShown;
-  const keyOf = useCallback((row: Row) => (leafEntities ? keyPredicate(type, row) : JSON.stringify(Object.entries(row).filter(([k]) => !k.startsWith('@')))), [type, leafEntities]);
-  const pathOf = useCallback((row: Row) => ('entitySet' in source ? `${source.entitySet}${keyOf(row)}` : `${source.parent}/${source.navigation}${keyOf(row)}`), [source, keyOf]);
+  const keyOf = useCallback((row: Row) => (row[TRANSIENT_ID] !== undefined ? String(row[TRANSIENT_ID]) : leafEntities ? keyPredicate(type, row) : JSON.stringify(Object.entries(row).filter(([k]) => !k.startsWith('@')))), [type, leafEntities]);
+  // a transient row (not saved yet) is addressed by its id
+  const pathOf = useCallback((row: Row) => (row[TRANSIENT_ID] !== undefined ? String(row[TRANSIENT_ID]) : 'entitySet' in source ? `${source.entitySet}${keyOf(row)}` : `${source.parent}/${source.navigation}${keyOf(row)}`), [source, keyOf]);
   const navigable = (p.navigable ?? Boolean(p.onRowPress || navigation?.hasObjectPage?.(info.entitySet, service.name))) && (leafEntities || Boolean(p.onRowPress));
   const navigate = useCallback((row: Row) => {
+    // a transient row has no object page yet (FE: a transient context does not navigate)
+    if (row[TRANSIENT]) return;
     const path = pathOf(row);
     if (p.onRowPress) p.onRowPress({ bindingContext: contextOf(path, row) });
     else navigation?.toObject(path, service.name);
@@ -1653,6 +1688,8 @@ function TableCore(p: CoreSettings) {
     // a path value: 1, 2, 3, 5; others none
     const state = ({ 1: 'error', 2: 'warning', 3: 'success', 5: 'information' } as Record<number, string>)[v ?? 0];
     if (state) return state;
+    // a transient row is highlighted as a new draft is
+    if (row[TRANSIENT]) return 'information';
     return draftRoot && row.IsActiveEntity === false && row.HasActiveEntity === false ? 'information' : undefined;
   };
   cellEnvRef.current = {
@@ -1714,6 +1751,12 @@ function TableCore(p: CoreSettings) {
     ? p.creationMode.creationFields.split(',').map((x) => x.trim()).filter((x) => type.properties[x]).map((x): FieldModel => lineItem.find((f) => f.kind === 'field' && f.path === x) ?? { id: `DataField::${x}`, kind: 'field', path: x, label: type.properties[x]!.label, criticalityIcon: true, isSemanticKey: false })
     : createFields(model, info.typeName, lineItem);
   const createChild = async (values: Row) => {
+    if (pending) {
+      // a transient row, sent with Save
+      pending.create(source, values);
+      setCreating(false);
+      return;
+    }
     const r = await service.dataProvider.create!(source, values);
     onCreated(r.path, r.row, r.messages ?? []);
   };
@@ -1741,6 +1784,12 @@ function TableCore(p: CoreSettings) {
   };
   const deleteNow = async (rows: Row[]) => {
     setConfirmDelete(null);
+    if (pending) {
+      for (const row of rows.filter(isDeletable)) pending.remove(pathOf(row), row['@odata.etag'] as string | undefined);
+      setSelected([]);
+      apiRef.current?.deselectAll();
+      return;
+    }
     const out: Message[] = [];
     let done = 0;
     // FE DeleteHelper: the selected objects are deleted in one change set (all or none) when the service has $batch;
@@ -1786,6 +1835,10 @@ function TableCore(p: CoreSettings) {
       const { rows, errors } = pastedRows(t0, targets, parseClipboard(text));
       if (errors.length) {
         messages?.add(errors.map((x, i) => ({ id: `paste-${Date.now()}-${i}`, type: 'error' as const, message: t('table.pasteError', { row: x.row, message: x.message }), source: 'client' as const })));
+        return;
+      }
+      if (pending) {
+        for (const values of rows) pending.create(source, values);
         return;
       }
       void (async () => {
@@ -2322,6 +2375,11 @@ function TableCore(p: CoreSettings) {
           columns={visibleColumns.map((c) => c.field)} visibleFields={p.massEdit?.visibleFields} ignoredFields={p.massEdit?.ignoredFields}
           onClose={() => setMassEditRows(null)}
           onApply={async (changes) => {
+            if (pending) {
+              for (const row of massEditRows) pending.update(pathOf(row), changes, row['@odata.etag'] as string | undefined);
+              setMassEditRows(null);
+              return;
+            }
             const out: Message[] = [];
             let done = 0;
             if (strategy.kind === 'direct' && service.dataProvider.batch) {

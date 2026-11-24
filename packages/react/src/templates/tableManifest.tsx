@@ -5,6 +5,7 @@
  * .Common.Table getTableManifestConfiguration, getTableAnnotationConfiguration and Action getActionsFromManifest).
  * Template-specific settings (type, row count mode, threshold, creation, header) stay with the template.
  */
+import type { MetaModel } from '@rhfan2019/smart-kit-core';
 import type { ReactNode } from 'react';
 import type { $ActionSettings, $ColumnSettings, $OverflowGroupSettings, $TableSettings, ActionGroup, ColumnItem, Context, TableExtendEntry } from '../v4/fe/macros/Table';
 import type { $ManifestColumnSettings } from './ListReport';
@@ -158,4 +159,34 @@ export function tableActionsOf(all: Record<string, TableActionManifest> | undefi
 /** `overflowGroups` (FE addSeparators): a separator before the first action of each group with `showSeparator`. */
 export function overflowGroupsOf(groups: Record<string, { showSeparator?: boolean }> | undefined): $OverflowGroupSettings[] | undefined {
   return groups ? Object.entries(groups).map(([k, g]) => ({ overflowGroup: Number(k), showSeparator: g.showSeparator })) : undefined;
+}
+
+/** The transformations FE requires for the automatic AnalyticalTable (sap.fe.core.converters.controls.Common.Table getTableType). */
+const ANALYTICAL_TRANSFORMATIONS = ['filter', 'identity', 'orderby', 'skip', 'top', 'groupby', 'aggregate', 'concat'];
+
+/** Qualifier of the first qualified Aggregation / Hierarchy RecursiveHierarchy pair of the set's type (FE getHierarchyQualifier). */
+export function pairedHierarchy(model: MetaModel, entitySet: string): string | undefined {
+  const typeName = model.entitySets[entitySet]?.typeName;
+  return (typeName ? model.entityTypes[typeName]?.hierarchies ?? [] : []).find((h) => h.paired)?.qualifier;
+}
+
+/**
+ * Table type without `tableSettings.type` (FE Table getTableType): AnalyticalTable when Aggregation.ApplySupported
+ * allows all eight transformations, TreeTable with a recursive hierarchy pair, else ResponsiveTable.
+ */
+export function autoTableType(model: MetaModel, entitySet: string): 'ResponsiveTable' | 'AnalyticalTable' | 'TreeTable' {
+  const aggregation = model.entitySets[entitySet]?.capabilities.aggregation;
+  if (aggregation && ANALYTICAL_TRANSFORMATIONS.every((x) => aggregation.transformations.includes(x))) return 'AnalyticalTable';
+  if (pairedHierarchy(model, entitySet) !== undefined) return 'TreeTable';
+  return 'ResponsiveTable';
+}
+
+/**
+ * Rows per request (FE Table getThreshold): the setting, else MaxItems, else by table type: 200 (TreeTable), 100
+ * (GridTable, AnalyticalTable), else 30 in a list report and 10 in a sub-table (`subTable`, a navigation path).
+ */
+export function thresholdOf(type: string, setting: number | undefined, maxItems: number | undefined, subTable = false): number {
+  if (setting !== undefined) return setting;
+  if (maxItems) return maxItems;
+  return type === 'TreeTable' ? 200 : type === 'GridTable' || type === 'AnalyticalTable' ? 100 : subTable ? 10 : 30;
 }

@@ -1372,6 +1372,28 @@ _no props_
 | `children` |  | `ReactNode` |  |
 | `onNavigate` |  | `(m: Message) => void` |  |
 
+## `@rhfan2019/smart-kit/kit/PendingChangesProvider`
+
+`default` (component) · `usePendingChanges` (hook)
+
+### `default` — component
+
+`import { default } from '@rhfan2019/smart-kit/kit/PendingChangesProvider';`
+
+| Prop | Required | Type | Description |
+| --- | --- | --- | --- |
+| `parent` | **yes** | `EntityPath` |  |
+| `changes` |  | `PendingChanges` |  |
+| `children` |  | `ReactNode` |  |
+
+### `usePendingChanges` — hook
+
+The pending writes for a table bound to `parent` (a sub-table of the edited object), else undefined; re-renders on changes.
+
+```ts
+usePendingChanges(parent: EntityPath | undefined): PendingChanges | undefined
+```
+
 ## `@rhfan2019/smart-kit/kit/QuickViewLink`
 
 `default` (component)

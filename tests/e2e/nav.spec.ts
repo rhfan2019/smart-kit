@@ -106,5 +106,6 @@ test('AC-BOOT-02 northwind without annotations: derived filters, columns and sec
   await expect(page.locator('[data-sk-section="GeneralInformation"]')).toBeVisible();
   await expect(page.locator('[data-sk-anchor="OrderDetails::LineItem"]')).toBeVisible();
   await page.locator('[data-sk-anchor="OrderDetails::LineItem"]').click();
-  await expect(table(page, 'OrderDetails').locator('.ag-row[row-index]').first()).toBeVisible();
+  // a ResponsiveTable (FE getTableType without tableSettings.type)
+  await expect(table(page, 'OrderDetails').locator('[data-sk-row]').first()).toBeVisible();
 });

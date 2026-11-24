@@ -115,7 +115,10 @@
 - `propertyFilter`
 - `readQueryString`
 - `RELATIVE_DATE_OPERATORS`
+- `PendingChanges`
 - `RolledBackError`
+- `TRANSIENT`
+- `TRANSIENT_ID`
 - `ALLOWED_EXPRESSIONS_PRIORITY`
 - `COUNT_DATE_OPERATORS`
 - `FIXED_DAY_OPERATORS`
@@ -294,6 +297,7 @@
 | `@rhfan2019/smart-kit/kit/MessageHost` | 无（React 宿主：承载 MessageToast / MessageBox（UI5 由核心渲染），无对应） |
 | `@rhfan2019/smart-kit/kit/MessageIcon` | 无（消息类型图标，UI5 没有单独的控件） |
 | `@rhfan2019/smart-kit/kit/MessageProvider` | 无（React 上下文：页面消息模型（UI5 用 sap.ui.core.Messaging），无对应的控件） |
+| `@rhfan2019/smart-kit/kit/PendingChangesProvider` | 无（React context：直接保存时子表的改动攒到保存（UI5 由 V4 模型的 sticky 会话和 transient 上下文承担，D55））；无（React hook：子表取用待提交的改动（D55）） |
 | `@rhfan2019/smart-kit/kit/QuickViewLink` | 无（FE 在字段里内部生成的快速预览链接，无公开类；FE 字段里的快速预览链接，基于 m/QuickView） |
 | `@rhfan2019/smart-kit/kit/SimpleChart` | 无（smart-kit 自己的 SVG 图表（ADR-021）；FE 用 sap.viz / sap.chart，无可对齐的公开类） |
 | `@rhfan2019/smart-kit/kit/ValueHelpDialog` | 无（FE 的值帮助是 sap.ui.mdc.ValueHelp 的内部组合（macros/internal/valuehelp），无公开类） |

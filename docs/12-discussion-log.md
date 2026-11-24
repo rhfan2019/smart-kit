@@ -1029,3 +1029,23 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 10. **TECH-026**：随包 `annotations.md` 改为 `Common.FieldControl` 支持常量和路径（7 / 3 / 1 / 0，0 为灰掉）。
 
 **核对**：`typecheck`、`lint`、`check:ui5`（0 未登记）、`gen-agent-docs --check`、单元测试 1098（已知不稳定的 AL-06 第一次失败，单独重跑通过）、`e2e` 222 全部通过、`e2e:pg` 148 通过 2 跳过（GT-07 第一次失败，单独重跑通过）。changeset `template-backlog-fixes`（minor，新导出），CHANGELOG 记在 Unreleased。没推送、没发版。
+
+## D54 模板会话转来的 smart-kit 待修清单：子表类型、窄屏工具栏（2026-11-23）
+
+**来源**：web-app-template 的会话按用户要求整理了 7f642a9 之后还剩的问题（`00-web-app-template/.runtime/smart-kit-handoff/2026-11-23-smart-kit-bugs.md`，13 条缺陷、5 个功能缺口），建议先修第 1、3、14 项。按记忆的规则，对齐决定取我的建议，记在这里。
+
+1. **第 1 项 对象页子表的列宽固定**（TECH-021、TECH-020、UI-017 ①、UI-018 ②、UI-019 ②）：根因是对象页的子表没写 `tableSettings.type` 时用的是网格表（AG Grid，固定列宽 150～200，外面一层带边框的容器，下方留固定行高的空白，不会收列）。FE 1.154 的 `getTableType`（`converters/controls/Common/Table`）对子表和清单一样：有完整的 ApplySupported 时是 AnalyticalTable，有成对的 RecursiveHierarchy 时是 TreeTable，否则 **ResponsiveTable**。清单在阶段 5 已按 FE（D46），子表漏了。**决定**：子表也按 `getTableType` 自动选（`autoTableType`、`pairedHierarchy`、`thresholdOf` 移到 `templates/tableManifest.tsx`，两个模板共用）；响应式子表每次读 10 行（FE `getThreshold`：有导航路径时 10）。写了 `type: 'GridTable'` 的子表不变，网格子表的首块和“更多”也不变（FE 网格表的 100 行阈值和 Fixed 行数另议）。
+2. **第 3 项 窄屏工具栏收错按钮**（TECH-015、TECH-020、UI-016 ③、UI-018 ③、UI-019 ③）：核对 FE 和 UI5 源码。FE 的新建、删除没有设优先级（`ActionsTemplating`、`StandardActions` 都不设），排在注解动作之后；`sap.m.OverflowToolbar` 对同优先级的控件**从右往左**收（`_sortByPriorityAndIndex`），所以“新建、删除先收进溢出菜单，批准、拒绝留在外面”和 FE 相同，**不改**。不一致的是工具栏右端的按钮：mdc `ActionToolbar` 的 `end`（复制、显示详细信息、列设置、下载、全屏）在最右边，UI5 里最先收；smart-kit 里它们永远留在外面，手机上伸出卡片。**决定**：表格宽度小于 560px 时，这些按钮进“更多”菜单（在动作之后，用分隔线隔开）。
+3. **第 14 项 子表改动攒进“保存”**：FE 1.154 只有草稿和 sticky 会话能编辑（`TransactionHelper.saveDocument`：“Save is only allowed for draft or sticky session supported services”），直接保存（ADR-018）是本库自己加的，没有对应的 FE 行为；最接近的是 sticky：子表新建的行是 transient 上下文，点“保存”时一起提交。这是一个单独的功能，这次没有一起做，用户随后定了按 sticky 的方式做，见 D55。
+4. **示例和测试**：示例对象页加 `?subTable=grid`（子表用网格表）。测网格子表交互的端到端测试（AC-OP-03、AC-OP-07、AC-NAV-02、P2-OP-12 的 Show All、MC-10）改用它；只点行导航的（AC-BOOT-02、AC-OP-09、P2-FCL-01）和 P2-OP-13（滚动加载）改成响应式表。新增单元测试 `op-subtable-type.test.tsx`（默认响应式、`$top=10`、写了 GridTable 仍是网格、390 宽时右端按钮在“更多”里）和端到端测试 TECH-021（1440、1024、390 宽：不横向滚动，工具栏不出表格，手机上“显示详细信息”在“更多”里）。
+
+## D55 直接保存时子表的改动攒到“保存”（2026-11-23）
+
+**用户**：第 14 项也做，按 sticky 的方式。
+
+1. **行为**（对应 FE sticky 会话：子表新建的行是 transient 上下文，点“保存”时一起提交，“取消”丢弃）：直接保存的对象页在编辑状态下，子表的新建（行内、对话框、粘贴）、删除、批量编辑都不立即写服务器，记在编辑会话里；子表照常显示：新行排在最前（`createAtEnd` 时最后），带“信息”高亮，不能导航；删除的行隐藏；改的值直接显示；标题里的条数跟着加减。有未保存的子表改动时，“取消”先确认。
+2. **保存顺序**：先 PATCH 主记录（带编辑开始时读的 ETag；没改字段就不发），再按操作顺序发子表的改动，用 `writeAll` 放进一个 change set（有 `$batch` 时全成或全不成）。主记录在前，子表写入再抬高主记录版本也不会让这次保存 412，这就是模板 TECH-027 剩下的“既改主记录又加子表行时 412”。没有 `$batch` 时逐条发，失败就停；已写成的部分从待提交里去掉，再点“保存”只发剩下的。保存失败时页面留在编辑状态，待提交的改动还在。
+3. **实现**：core 新增 `PendingChanges`（`state/pending.ts`，导出 `PendingChanges`、`TRANSIENT`（`@$ui5.context.isTransient`，OData V4 模型给 transient 上下文的注解名）、`TRANSIENT_ID`），`EditSession.pending` 只在直接保存的已有对象上有；react 新增 `edit/pending.tsx`（对象页提供、子表按父路径取用），Table 的 `createChild`、粘贴、`deleteNow`、批量编辑在有 `pending` 时改为记录，行列表经 `pending.apply` 叠加。草稿不变（FE 草稿的子表改动也是立即写进草稿）。新建页面（create 模式）的子表不在范围内。
+4. **限制**：`rowCountMode` 为 Fixed 的网格子表用无限行模型（逐块向服务端取），看不到待提交的新行；默认的响应式子表和网格子表的 auto 模式都能看到。
+5. **体积**：Table / TreeTable 100 → 102 KB、ObjectPage 130 → 132 KB（超了 0.3～0.5 KB，原因写在 `check-size.mjs`）。新公开模块 `kit/PendingChangesProvider`（默认导出 provider，另有 `usePendingChanges`），模板只能引用公开模块，对象页经它提供。
+6. **测试**：core `pending.test.ts`（叠加显示、顺序、只改子表时不 PATCH 主记录、逐条发送失败后的重试、`$batch` 一次发出、取消）；react `object-save.test.tsx`（行内新建的行保存时才 POST；删除的行先隐藏、取消后恢复且不发 DELETE）；端到端 P2-OP-22 改为保存后条数才 +1，新增 TECH-015（取消丢弃新行；改字段加新行一次保存成功）。

@@ -24,6 +24,9 @@ const CRITICALITY_STATE = ['None', 'Error', 'Warning', 'Success', 'None', 'Infor
 
 const EXTRA = ['StatusCriticality', 'Status', '_Status/Name'];
 
+/** Collection navigations of the demo services: their sub-tables are grids with ?subTable=grid. */
+const SUB_TABLES = ['_Item', '_History', '_PricingCondition', 'OrderDetails', 'Orders', 'Products'];
+
 /** FE apps whose object page targets the demo uses for a service (the first with a target of the entity set). */
 const APPS_OF_SERVICE: Record<string, FeApp[]> = { purchasing: ['purchasing', 'purchasing-display'], 'purchasing-draft': ['purchasing-draft'] };
 
@@ -38,6 +41,7 @@ export function ObjectRoute() {
   const extra = Number(params.get('extra') ?? 0);
   const fe = params.get('fe');
   // ?layout=Tabs | Page (also the older tabs | anchor)
+  const gridSubTables = params.get('subTable') === 'grid';
   const layout = ({ tabs: 'Tabs', anchor: 'Page', Tabs: 'Tabs', Page: 'Page' } as const)[params.get('layout') ?? ''];
   const entitySet = create ?? (path.includes('/') ? undefined : path.split('(')[0]);
   const settings = useMemo((): ObjectPageManifestSettings => {
@@ -68,16 +72,25 @@ export function ObjectRoute() {
     for (let i = 1; i <= extra; i++) {
       sections[`Custom::Extra${i}`] = { title: `${s('timeline')} ${i}`, position: { placement: 'End' }, template: () => <div className="demo__card">{i}</div> };
     }
+    // ?subTable=grid: the sub-tables as grids (`tableSettings.type`; default: ResponsiveTable as FE getTableType)
+    const controlConfiguration = { ...out.controlConfiguration };
+    if (gridSubTables) {
+      for (const nav of SUB_TABLES) {
+        const key = `${nav}/@com.sap.vocabularies.UI.v1.LineItem`;
+        controlConfiguration[key] = { ...controlConfiguration[key], tableSettings: { ...controlConfiguration[key]?.tableSettings, type: 'GridTable' } };
+      }
+    }
     return {
       ...out,
       ...(layout ? { sectionLayout: layout } : {}),
+      controlConfiguration,
       content: { ...out.content, body: { ...out.content?.body, sections } },
     };
-  }, [fe, service, entitySet, locale, s, extra, layout]);
+  }, [fe, service, entitySet, locale, s, extra, layout, gridSubTables]);
   if (!path && !create) return null;
   return (
     <ObjectPage
-      key={`${service}:${path}:${create ?? ''}:${fe ?? ''}`}
+      key={`${service}:${path}:${create ?? ''}:${fe ?? ''}:${gridSubTables}`}
       ref={page}
       {...settings}
       service={service}

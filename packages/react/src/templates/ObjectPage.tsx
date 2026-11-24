@@ -33,12 +33,13 @@ import useObjectTitle from '../kit/useObjectTitle';
 import DraftIndicator from '../kit/DraftIndicator';
 import Table, { type $ActionSettings, type $ColumnSettings, type $OverflowGroupSettings, type $TableSettings, type ActionGroup, type TableExtendEntry } from '../v4/fe/macros/Table';
 import TreeTable from '../v4/fe/macros/TreeTable';
-import { overflowGroupsOf, RenderContent, tableActionsOf, tableColumnsOf, tableSettingsOf } from './tableManifest';
+import { autoTableType, overflowGroupsOf, pairedHierarchy, RenderContent, tableActionsOf, tableColumnsOf, tableSettingsOf, thresholdOf } from './tableManifest';
 import MessageButton from '../v4/fe/macros/MessageButton';
 import Field from '../v4/fe/macros/Field';
 import Form from '../v4/fe/macros/Form';
 import useActionRunner, { type ActionResult } from '../kit/useActionRunner';
 import useEditStrategy from '../kit/useEditStrategy';
+import PendingChangesProvider from '../kit/PendingChangesProvider';
 import MessageProvider from '../kit/MessageProvider';
 import useMessages from '../kit/useMessages';
 import type {
@@ -831,6 +832,9 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
       const creation = creationModeOf(ts, routed) === 'CreationDialog' ? 'CreationDialog' : 'Inline';
       // quickVariantSelection (FE QuickFilter); hideTableTitle hides the title while there are quick filters
       const quick = ts?.quickVariantSelection;
+      // FE getTableType: without `tableSettings.type` also a sub-table is chosen from the annotations, by default a
+      // ResponsiveTable (the grid's fixed column widths did not fill the section and did not pop in on narrow widths)
+      const type = ts?.type ?? (target ? autoTableType(model, target) : 'ResponsiveTable');
       const settings: Omit<$TableSettings, 'type' | 'ref'> = {
         // the settings the list report maps the same way (FE getTableManifestConfiguration); mass edit saves in one change set
         ...tableSettingsOf(ts ?? {}, { massEditGrouping: 'ChangeSet' }),
@@ -845,7 +849,8 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
         variantManagement: p.variantManagement === 'Control' ? 'Control' : undefined,
         rowCountMode: ts?.rowCountMode,
         rowCount: ts?.rowCount,
-        threshold: ts?.threshold,
+        // FE getThreshold: 10 rows per request of a responsive sub-table (the grid keeps its own first block and More)
+        threshold: ts?.threshold ?? (type === 'ResponsiveTable' ? thresholdOf(type, undefined, target ? model.ui[model.entitySets[target]?.typeName ?? '']?.presentationVariants['']?.maxItems : undefined, true) : undefined),
         scrollThreshold: ts?.scrollThreshold,
         isSearchable: ts?.isSearchable ?? true,
         quickVariantSelection: quick ? { paths: quick.paths.map((x) => x.annotationPath), showCounts: quick.showCounts } : undefined,
@@ -864,9 +869,9 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
         growingScrollToLoad: useIconTabBar && last,
         showAllThreshold: p.showAllThreshold,
       };
-      return ts?.type === 'TreeTable'
-        ? <TreeTable key={sub.id} {...settings} disableLeafSelection={ts.disableLeafSelection} hierarchyQualifier={ts.hierarchyQualifier} />
-        : <Table key={sub.id} {...settings} type={ts?.type} />;
+      return type === 'TreeTable'
+        ? <TreeTable key={sub.id} {...settings} disableLeafSelection={ts?.disableLeafSelection} hierarchyQualifier={ts?.hierarchyQualifier ?? (ts?.type || !target ? undefined : pairedHierarchy(model, target))} />
+        : <Table key={sub.id} {...settings} type={type} />;
     };
     /**
      * The content of an annotation sub-section (FE SectionContent): a form (its containers with UI.PartOfPreview false
@@ -1068,7 +1073,7 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
     ...(editing ? [{
       key: 'CancelAction',
       render: () => (
-        <Button key="CancelAction" variant="default" onClick={() => (session?.draft || session?.changed.size || creating ? setConfirm('discard') : void discard())} data-sk-cancel>
+        <Button key="CancelAction" variant="default" onClick={() => (session?.draft || session?.changed.size || session?.pending?.size || creating ? setConfirm('discard') : void discard())} data-sk-cancel>
           {session?.draft ? t('edit.discardDraft') : t('edit.cancel')}
         </Button>
       ),
@@ -1110,6 +1115,8 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
   const showHeaderContent = !(editing && headerEditable);
 
   return (
+    // direct save: the sub-tables keep their writes until Save (D55, FE sticky session)
+    <PendingChangesProvider parent={readPath} changes={editing && session && !session.draft ? session.pending : undefined}>
     <div ref={rootRef} className="sk-object-page-root" data-mode={mode} data-sk-section-layout={useIconTabBar ? 'Tabs' : 'Page'}>
       <ObjectPageLayout
         className={p.className}
@@ -1168,5 +1175,6 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
         </Stack>
       </Modal>
     </div>
+    </PendingChangesProvider>
   );
 }

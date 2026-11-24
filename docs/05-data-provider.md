@@ -159,6 +159,7 @@ interface EditSession {
 ```
 
 - 直接保存策略：`begin` 记下读取时的 `@odata.etag`；`save` 只 PATCH 变化的字段，带 `If-Match`；遇到 412 抛 `ConcurrencyError`。
+- 直接保存时子表的改动（D55，对应 FE 的 sticky 会话）：编辑期间，子表的新建、删除、批量编辑记在会话的 `pending`（`PendingChanges`）里，不立即写；子表照常显示它们（新行是 transient，标 `@$ui5.context.isTransient`，排在最前、不能导航，删除的行隐藏，改的值直接显示）。`save` 先 PATCH 主记录（没改字段就不发），再按顺序发子表的改动，用 `writeAll` 放进一个 change set；没有 `$batch` 时逐条发，失败就停，已写的不会再发。`cancel` 丢弃。草稿不变，子表的改动立即写进草稿（FE 相同）。
 - 草稿策略是二期的事，**一期不写它的接口签名**。上面的 `begin`、`save`、`cancel` 已经能容纳"创建草稿 / 激活 / 放弃"，二期实现时再验证。
 - 字段组件 `SmartField` 的 `mode: 'display' | 'edit'` 一期就有。
 - 阶段 1.5 的验证代码放在 `spikes/edit-seam`，不在任何包的发布范围内。

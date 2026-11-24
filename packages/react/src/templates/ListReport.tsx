@@ -22,7 +22,9 @@ import useFilterState from '../kit/useFilterState';
 import useVariants from '../kit/useVariants';
 import Table, { type $TableSettings, type Context, type $ColumnExportSettings, type Table$BeforeExportEvent, type Table$ExportedEvent, type Table$RowPressEvent, type Table$SelectionChangeEvent } from '../v4/fe/macros/Table';
 import TreeTable from '../v4/fe/macros/TreeTable';
-import { overflowGroupsOf, tableActionsOf, tableColumnsOf, tableSettingsOf } from './tableManifest';
+import { autoTableType, overflowGroupsOf, pairedHierarchy, tableActionsOf, tableColumnsOf, tableSettingsOf, thresholdOf } from './tableManifest';
+
+export { autoTableType, thresholdOf };
 import type { FieldFormatOptions } from '../v4/fe/macros/Field';
 import FilterBar, { type $FilterFieldSettings, type FilterFieldItem, type FilterFieldTemplateContext, type SelectionVariant } from '../v4/fe/macros/FilterBar';
 import VariantManagement from '../v4/fe/macros/VariantManagement';
@@ -721,33 +723,6 @@ export function tableFilters(filters: FilterState, applies: (path: string) => bo
  */
 export function viewExcludedPaths(views: { conditions: InitialCondition[] }[], selectionFields: string[]): Set<string> {
   return new Set(views.flatMap((v) => v.conditions.map((c) => c.path)).filter((path) => !selectionFields.includes(path)));
-}
-
-/** The transformations FE requires for the automatic AnalyticalTable (sap.fe.core.converters.controls.Common.Table getTableType). */
-const ANALYTICAL_TRANSFORMATIONS = ['filter', 'identity', 'orderby', 'skip', 'top', 'groupby', 'aggregate', 'concat'];
-
-/** Qualifier of the first qualified Aggregation / Hierarchy RecursiveHierarchy pair of the set's type (FE getHierarchyQualifier). */
-function pairedHierarchy(model: MetaModel, entitySet: string): string | undefined {
-  const typeName = model.entitySets[entitySet]?.typeName;
-  return (typeName ? model.entityTypes[typeName]?.hierarchies ?? [] : []).find((h) => h.paired)?.qualifier;
-}
-
-/**
- * Table type without `tableSettings.type` (FE Table getTableType): AnalyticalTable when Aggregation.ApplySupported
- * allows all eight transformations, TreeTable with a recursive hierarchy pair, else ResponsiveTable.
- */
-export function autoTableType(model: MetaModel, entitySet: string): 'ResponsiveTable' | 'AnalyticalTable' | 'TreeTable' {
-  const aggregation = model.entitySets[entitySet]?.capabilities.aggregation;
-  if (aggregation && ANALYTICAL_TRANSFORMATIONS.every((x) => aggregation.transformations.includes(x))) return 'AnalyticalTable';
-  if (pairedHierarchy(model, entitySet) !== undefined) return 'TreeTable';
-  return 'ResponsiveTable';
-}
-
-/** Rows per request (FE Table getThreshold): the setting, else MaxItems, else by table type. */
-export function thresholdOf(type: string, setting: number | undefined, maxItems: number | undefined): number {
-  if (setting !== undefined) return setting;
-  if (maxItems) return maxItems;
-  return type === 'TreeTable' ? 200 : type === 'GridTable' || type === 'AnalyticalTable' ? 100 : 30;
 }
 
 /**

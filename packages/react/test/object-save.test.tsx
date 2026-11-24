@@ -46,3 +46,65 @@ it('TECH-027 saving without field changes sends no PATCH and reads the page agai
   await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(r0));
   await waitFor(() => expect(query.mock.calls.length).toBeGreaterThan(q0));
 });
+
+const renderOrder = (provider: MemoryProvider) => render(
+  <MantineProvider theme={smartKitMantineTheme}>
+    <SmartKitProvider services={{ p: { model, dataProvider: provider, variants: new MemoryVariantStore() } }} locale="en" namespace="t14">
+      <ObjectPage service="p" path="PurchaseOrders('1')" sectionLayout="Page" />
+    </SmartKitProvider>
+  </MantineProvider>,
+);
+const find = <T extends Element = HTMLElement>(sel: string) => waitFor(() => { const e = document.querySelector<T>(sel); if (!e) throw new Error(`no ${sel}`); return e; });
+const itemRows = () => document.querySelectorAll('[data-sk-section="Items"] [data-sk-row]');
+const startEditing = async () => {
+  await waitFor(() => expect(document.querySelector('[data-sk-heading]')?.textContent).toBe('1'));
+  await waitFor(() => expect(itemRows().length).toBe(2));
+  fireEvent.click(document.querySelector('[data-sk-action="Edit"]')!);
+  await waitFor(() => expect(document.querySelector('[data-sk-save]')).toBeTruthy());
+};
+
+it('TECH-015 (template #14) a row created in a sub-table while editing is sent with Save, not at once', async () => {
+  const data = { PurchaseOrders: [order('1')], PurchaseOrderItems: [item(10), item(20)], Suppliers: [] };
+  const provider = new MemoryProvider({ model, data });
+  // the service numbers the items (the memory provider needs the key)
+  const original = provider.create.bind(provider);
+  const create = vi.spyOn(provider, 'create').mockImplementation((target, row, opts) => original(target, { PurchaseOrderItem: 30, ...row }, opts));
+  renderOrder(provider);
+  await startEditing();
+  fireEvent.click(await find('[data-sk-section="Items"] [data-sk-action="Create"]'));
+  for (const [path, value] of [['Material', 'M1'], ['Plant', '1000'], ['OrderQuantity', '7']]) {
+    const field = await find<HTMLInputElement>(`[data-sk-create-field="${path}"] input`);
+    fireEvent.change(field, { target: { value } });
+    fireEvent.blur(field);
+  }
+  fireEvent.click(document.querySelector('[data-sk-inline-create-submit]')!);
+  // a transient row: shown, highlighted, not saved
+  await waitFor(() => expect(itemRows().length).toBe(3));
+  expect(create).not.toHaveBeenCalled();
+  fireEvent.click(document.querySelector('[data-sk-save]')!);
+  await waitFor(() => expect(document.querySelector('[data-sk-save]')).toBeNull());
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(create.mock.calls[0]![0]).toEqual({ parent: "PurchaseOrders('1')", navigation: '_Item' });
+  expect(String(create.mock.calls[0]![1].OrderQuantity)).toBe('7');
+  await waitFor(() => expect(itemRows().length).toBe(3));
+});
+
+it('TECH-015 (template #14) a row deleted in a sub-table is hidden at once and deleted with Save; Cancel drops it', async () => {
+  const data = { PurchaseOrders: [order('1')], PurchaseOrderItems: [item(10), item(20)], Suppliers: [] };
+  const provider = new MemoryProvider({ model, data });
+  const remove = vi.spyOn(provider, 'remove');
+  renderOrder(provider);
+  await startEditing();
+  const check = await waitFor(() => itemRows()[0]!.querySelector<HTMLInputElement>('input[type="checkbox"]')!);
+  fireEvent.click(check);
+  fireEvent.click(await waitFor(() => { const b = document.querySelector<HTMLButtonElement>('[data-sk-section="Items"] [data-sk-action="Delete"]')!; expect(b.disabled).toBe(false); return b; }));
+  fireEvent.click(await find('[data-sk-delete-confirm]'));
+  await waitFor(() => expect(itemRows().length).toBe(1));
+  expect(remove).not.toHaveBeenCalled();
+  // Cancel asks first (there are unsaved changes), then drops the deletion
+  fireEvent.click(document.querySelector('[data-sk-cancel]')!);
+  fireEvent.click(await find('[data-sk-confirm-ok]'));
+  await waitFor(() => expect(document.querySelector('[data-sk-save]')).toBeNull());
+  await waitFor(() => expect(itemRows().length).toBe(2));
+  expect(remove).not.toHaveBeenCalled();
+});

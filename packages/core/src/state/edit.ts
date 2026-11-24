@@ -2,11 +2,13 @@
  * Edit strategies (ADR-018): direct save (PATCH + ETag, POST) and draft (Common.DraftRoot actions).
  * See docs/05-data-provider.md §6.
  */
-import type { DataProvider } from '../data/provider';
+import { RolledBackError, writeAll } from '../data/batch';
+import type { BatchOperation, DataProvider } from '../data/provider';
 import type { Message } from '../data/messages';
 import type { MetaModel } from '../model/types';
 import { keyPredicate, resolveEntityPath, type EntityPath } from '../query/entityPath';
 import { sourceInfo, type QuerySource, type Row } from '../query/request';
+import { PendingChanges } from './pending';
 
 export interface EditSession {
   /** Path of the instance being edited: the draft instance for drafts, the entity itself otherwise. */
@@ -18,6 +20,11 @@ export interface EditSession {
   readonly values: Row;
   /** Properties changed since the session started. */
   readonly changed: ReadonlySet<string>;
+  /**
+   * Direct save of an existing entity: the writes of its sub-tables, kept until `save` (FE sticky session: transient
+   * rows sent with Save; D55). Undefined for drafts, whose sub-tables write to the draft at once.
+   */
+  readonly pending?: PendingChanges;
   set(property: string, value: unknown): void;
   /** Draft: sends the pending changes to the draft (background save). Direct save: nothing to do. */
   flush(): Promise<{ messages: Message[] }>;
@@ -49,25 +56,46 @@ export class DirectEditStrategy implements EditStrategy {
 
   async begin(path: EntityPath, current: Row): Promise<EditSession> {
     const p = requireWrite(this.provider);
+    const batched = Boolean(this.provider.batch);
     let etag = current['@odata.etag'] as string | undefined;
     const values: Row = Object.fromEntries(Object.entries(current).filter(([k, v]) => isData(k, v)));
     const changed = new Set<string>();
+    const pending = new PendingChanges();
     return {
-      path, draft: false, isNew: false, values, changed,
+      path, draft: false, isNew: false, values, changed, pending,
       set(property, value) { values[property] = value; changed.add(property); },
       async flush() { return { messages: [] }; },
       async save() {
         // Nothing changed: no request, as the OData V4 model sends nothing without pending changes (submitBatch). An
         // empty PATCH would carry the ETag read when editing began, which a write of a sub-table (that touches this
         // entity's version on the server) has made stale: the save then failed with 412 and the page was not read again.
-        if (changed.size === 0) return { row: { ...values }, etag, path, messages: [] };
-        const patch = Object.fromEntries([...changed].map((k) => [k, values[k]]));
-        const r = await p.update(path, patch, { etag });
-        etag = r.etag;
-        changed.clear();
-        return { row: r.row, etag: r.etag, path, messages: r.messages ?? [] };
+        const own: BatchOperation | undefined = changed.size ? { kind: 'update', path, patch: Object.fromEntries([...changed].map((k) => [k, values[k]])), etag } : undefined;
+        // The entity's PATCH first (with the ETag read when editing began), then the sub-tables' writes, which may move
+        // the entity's version on the server: all in one change set (one request each, in order, without $batch).
+        const ops = [...(own ? [own] : []), ...pending.operations()];
+        if (!ops.length) return { row: { ...values }, etag, path, messages: [] };
+        const results = await writeAll(p, ops, { atomic: true });
+        const failed = results.findIndex((r) => !r.ok);
+        // one $batch change set is all or nothing; without $batch the writes before the failed one are saved
+        const done = failed < 0 ? results.length : batched && ops.length > 1 ? 0 : failed;
+        if (own && done > 0) {
+          const r = results[0]!;
+          if (r.ok) etag = r.etag;
+          changed.clear();
+        }
+        pending.sent(done - (own && done > 0 ? 1 : 0));
+        if (failed >= 0) {
+          const error = results.map((r) => (r.ok ? undefined : r.error)).find((e) => e && !(e instanceof RolledBackError)) ?? (results[failed] as { error: unknown }).error;
+          throw error;
+        }
+        const first = own ? results[0]! : undefined;
+        return {
+          row: first && first.ok && first.row ? first.row : { ...values },
+          etag, path,
+          messages: results.flatMap((r) => (r.ok ? r.messages ?? [] : [])),
+        };
       },
-      async cancel() { changed.clear(); },
+      async cancel() { changed.clear(); pending.clear(); },
     };
   }
 

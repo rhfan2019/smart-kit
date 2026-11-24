@@ -175,6 +175,11 @@
       "types": "./dist/kit/MessageProvider.d.ts",
       "import": "./dist/kit/MessageProvider.js"
     },
+    "./kit/PendingChangesProvider": {
+      "smart-kit-source": "./src/kit/PendingChangesProvider.ts",
+      "types": "./dist/kit/PendingChangesProvider.d.ts",
+      "import": "./dist/kit/PendingChangesProvider.js"
+    },
     "./kit/QuickViewLink": {
       "smart-kit-source": "./src/kit/QuickViewLink.ts",
       "types": "./dist/kit/QuickViewLink.d.ts",

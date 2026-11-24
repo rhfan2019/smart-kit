@@ -68,7 +68,7 @@ test('MC-35 MC-45 MC-58 MC-41 series charts in the item header: line, area, stac
 
 test('MC-10 ADR-025 a line chart over a collection in a table cell, read with $expand($select;$orderby;$top)', async ({ page }) => {
   const rec = recordOData(page);
-  await open(page, orderPath('4500000001'));
+  await open(page, orderPath('4500000001', { extra: '&subTable=grid' }));
   await page.locator('[data-sk-anchor="Items"]').click();
   const t = await waitForRows(page, 'PurchaseOrderItems');
   await t.locator('.ag-body-horizontal-scroll-viewport').evaluate((el) => { el.scrollLeft = el.scrollWidth; });

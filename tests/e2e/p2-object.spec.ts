@@ -222,7 +222,8 @@ test('P2-OP-11 layout blocks span 1, 2 or 3 columns; a block can be behind "Show
 });
 
 test('P2-OP-12 more than 200 items: a preview with a right-aligned "Show All (x)" link to a page with the whole table', async ({ page }) => {
-  await open(page, orderPath('4500000002'));
+  // "Show All" is a preview of the grid sub-table (`tableSettings.type` GridTable)
+  await open(page, orderPath('4500000002', { extra: '&subTable=grid' }));
   await page.locator('[data-sk-anchor="Items"]').click();
   const link = page.locator('[data-sk-show-all]');
   await expect(link).toHaveText('Show All (230)');
@@ -241,7 +242,8 @@ test('P2-OP-12 more than 200 items: a preview with a right-aligned "Show All (x)
 test('P2-OP-13 tab navigation: a table that ends its tab loads more rows on scroll instead of a "More" button', async ({ page }) => {
   await open(page, orderPath('4500000001', { layout: 'tabs' }));
   await page.locator('[data-sk-anchor="Items"]').click();
-  const rows = page.locator('[data-sk-section="Items"] .ag-row[row-index] [col-id="DataField::PurchaseOrderItem"]');
+  // a ResponsiveTable (FE default): growing on scroll (growingScrollToLoad)
+  const rows = page.locator('[data-sk-section="Items"] [data-sk-row]');
   await expect(rows.first()).toBeVisible();
   await expect(page.locator('[data-sk-more]')).toHaveCount(0);
   const before = await rows.count();
@@ -295,4 +297,31 @@ test('P2-OP-30 dynamic side content: shown next to its sub-section by a sub-sect
   await evidence(page, 'P2-OP-30');
   await page.locator('[data-sk-action="Custom::SupplierInfo"]').click();
   await expect(side).toHaveCount(0);
+});
+
+test('TECH-021 TECH-020 a sub-table without tableSettings.type is a ResponsiveTable: it fills the section, pops columns in and keeps its toolbar inside on a phone', async ({ page }) => {
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, orderPath('4500000001'));
+    const section = page.locator('[data-sk-section="Items"]');
+    await section.scrollIntoViewIfNeeded();
+    const t = section.locator('[data-sk-responsive-table]');
+    await expect(t.locator('[data-sk-row]').first()).toBeVisible();
+    // no horizontal scrolling: the columns that do not fit are in the pop-in
+    await expect.poll(() => t.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    const box = (await t.boundingBox())!;
+    const toolbar = (await section.locator('.sk-table__toolbar').boundingBox())!;
+    // the table fills its section (within the card's padding), the toolbar stays within the table
+    expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(box.x + box.width + 1);
+    const right = await section.locator('.sk-table__toolbar button').evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().right)));
+    expect(right).toBeLessThanOrEqual(box.x + box.width + 1);
+    if (width === 390) {
+      // settings, copy and "Show Details" are in "More" (sap.m.OverflowToolbar moves the end buttons first)
+      await expect(section.locator('[data-sk-table-settings]')).toHaveCount(0);
+      await section.getByRole('button', { name: 'More actions' }).click();
+      await page.locator('[data-sk-action="$details"]').click();
+      await expect(section.locator('[data-sk-popin]').first()).toBeVisible();
+    }
+    await evidence(page, `TECH-021-${width}`, section);
+  }
 });

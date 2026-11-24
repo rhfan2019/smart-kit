@@ -4,6 +4,8 @@ import { ON_PG, open, recordOData, resetServer, table, PURCHASING } from './help
 const PO = '4500000001';
 /** Anchor navigation unless `layout` says otherwise (purchase orders default to tabs, see AC-OP-03). */
 const poPath = (po = PO, layout: 'anchor' | 'tabs' | '' = 'anchor') => `/purchasing/object?path=${encodeURIComponent(`PurchaseOrders('${po}')`)}${layout ? `&layout=${layout}` : ''}`;
+/** The order with grid sub-tables (`tableSettings.type` GridTable; the default is a ResponsiveTable as in FE). */
+const gridPoPath = (po = PO, layout: 'anchor' | 'tabs' = 'anchor') => `${poPath(po, layout)}&subTable=grid`;
 const navTop = (page: Page) => page.locator('.sk-dynamic-page__navigation').evaluate((el) => Math.round(el.getBoundingClientRect().top));
 const itemPath = (po = PO, item = 10) => `/purchasing/object?path=${encodeURIComponent(`PurchaseOrders('${po}')/_Item(PurchaseOrder='${po}',PurchaseOrderItem=${item})`)}`;
 /** A contact: the section "Activity" has two sub-sections (a collection facet with a collection facet, FE createSubSections; stage 6). */
@@ -108,7 +110,7 @@ test('AC-OP-03 purchase orders use tab navigation: one section, the tab bar stay
 });
 
 test('AC-OP-03 switching tabs keeps a collapsed header collapsed; the new tab starts under the tab bar', async ({ page }) => {
-  await open(page, poPath(PO, 'tabs'));
+  await open(page, gridPoPath(PO, 'tabs'));
   await page.locator('[data-sk-anchor="Items"]').click();
   await expect(page.locator('[data-sk-section="Items"]')).toBeVisible();
   const items = table(page, 'PurchaseOrderItems');
@@ -231,7 +233,7 @@ test('AC-OP-06 Show More / Show Less', async ({ page }) => {
 test('AC-OP-07 sub-table: 10 rows, More adds 20, search, sort, lazy request', async ({ page }) => {
   const rec = recordOData(page);
   await page.setViewportSize({ width: 1440, height: 520 });
-  await open(page, poPath());
+  await open(page, gridPoPath());
   await expect(page.locator('.sk-dynamic-page__heading')).toHaveText(PO);
   await page.waitForTimeout(500);
   expect(rec.urls.some((u) => u.includes('/_Item?'))).toBe(false);
@@ -275,7 +277,8 @@ test('AC-OP-08 message strips: header and section positions; page-level error', 
 test('AC-OP-09 sub-object page with breadcrumbs and two sub-tables', async ({ page }) => {
   await open(page, poPath());
   await page.locator('[data-sk-anchor="Items"]').click();
-  await table(page, 'PurchaseOrderItems').locator('[data-sk-row-nav]').first().click();
+  // a ResponsiveTable (FE default): the row navigates
+  await table(page, 'PurchaseOrderItems').locator('[data-sk-row]').first().click();
   await expect(page).toHaveURL(/_Item\(PurchaseOrder%3D%274500000001%27%2CPurchaseOrderItem%3D10\)/);
   await expect(page.locator('[data-sk-breadcrumb]')).toHaveText(PO);
   await expect(page.locator('[data-sk-section="Pricing"]')).toBeVisible();
@@ -307,7 +310,7 @@ test('AC-OP-12 short pages: every anchor brings its section under the anchor bar
 });
 
 test('AC-NAV-02 returning from the sub-object page restores the object page state', async ({ page }) => {
-  await open(page, poPath());
+  await open(page, gridPoPath());
   await page.locator('[data-sk-anchor="Items"]').click();
   const items = table(page, 'PurchaseOrderItems');
   await items.locator('[data-sk-more]').click();

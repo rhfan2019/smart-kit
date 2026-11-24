@@ -21,7 +21,7 @@ test('P2-FCL-01 P2-FCL-05 P2-DPL-01 list in the first column, object page in the
   expect(Math.abs(await width(page, 1) / 1600 * 100 - 67)).toBeLessThan(1.5);
   // items: the item opens in the third column
   await col(page, 1).locator('[data-sk-anchor="Items"]').click();
-  await col(page, 1).locator('[data-sk-section="Items"] [data-sk-row-nav]').first().click();
+  await col(page, 1).locator('[data-sk-section="Items"] [data-sk-row]').first().click();
   await expect(page.locator('[data-sk-fcl="ThreeColumnsMidExpanded"]')).toBeVisible();
   expect(await width(page, 1)).toBeGreaterThan(await width(page, 0));
   expect(await width(page, 1)).toBeGreaterThan(await width(page, 2));

@@ -100,11 +100,56 @@ test('P2-OP-22 inline create of a subobject: "Create" adds a row at the top of t
   await evidence(page, 'P2-OP-22', items);
   await row.locator('[data-sk-create-field="OrderQuantity"] input:not([type="hidden"])').press('Control+Enter');
   await expect(row).toHaveCount(0);
-  await expect.poll(async () => Number(await (await page.request.get(`${PURCHASING}/PurchaseOrders('4500000003')/_Item/$count`)).text())).toBe(Number(countBefore) + 1);
+  // direct save: the new row is transient (FE sticky session), shown at the top and sent with Save (D55)
+  const itemCount = async () => Number(await (await page.request.get(`${PURCHASING}/PurchaseOrders('4500000003')/_Item/$count`)).text());
+  await expect(items.locator('[data-sk-row]').first()).toContainText('MAT-10001');
+  await page.waitForTimeout(300);
+  expect(await itemCount()).toBe(Number(countBefore));
   // Ctrl+Enter in the table opens a new row as well
   await items.locator('.sk-table__search input').focus();
   await page.keyboard.press('Control+Enter');
   await expect(items.locator('[data-sk-inline-create]')).toBeVisible();
+  await items.locator('[data-sk-inline-create]').getByRole('button', { name: 'Cancel' }).click();
+  await footer(page).locator('[data-sk-save]').click();
+  await expect(page.locator('[data-sk-action="Edit"]')).toBeVisible();
+  await expect.poll(itemCount).toBe(Number(countBefore) + 1);
+});
+
+test('TECH-015 (template #14) direct save: a changed field and a new sub-table row are saved together; Cancel drops a new row', async ({ page }) => {
+  const po = '4500000004';
+  const itemCount = async () => Number(await (await page.request.get(`${PURCHASING}/PurchaseOrders('${po}')/_Item/$count`)).text());
+  const before = await itemCount();
+  await open(page, orderPath(po));
+  const items = page.locator('[data-sk-section="Items"] .sk-table');
+  const addRow = async (material: string) => {
+    await page.locator('[data-sk-anchor="Items"]').click();
+    await items.locator('[data-sk-action="Create"]').click();
+    const row = items.locator('[data-sk-inline-create]');
+    await row.locator('[data-sk-create-field="Material"] input:not([type="hidden"])').fill(material);
+    await row.locator('[data-sk-create-field="Plant"] input:not([type="hidden"])').fill('1010');
+    await row.locator('[data-sk-create-field="OrderQuantity"] input:not([type="hidden"])').fill('2');
+    await row.locator('[data-sk-inline-create-submit]').click();
+    await expect(row).toHaveCount(0);
+    await expect(items.locator('[data-sk-row]').first()).toContainText(material);
+  };
+  // Cancel: the new row is dropped, nothing reaches the service
+  await page.locator('[data-sk-action="Edit"]').click();
+  await addRow('MAT-10001');
+  await footer(page).locator('[data-sk-cancel]').click();
+  await page.locator('[data-sk-confirm-ok]').click();
+  await expect(page.locator('[data-sk-action="Edit"]')).toBeVisible();
+  await expect(items.locator('[data-sk-row]').first()).not.toContainText('MAT-10001');
+  expect(await itemCount()).toBe(before);
+  // a field of the order and a new item in one save (the order's PATCH first): no 412, both saved
+  await page.locator('[data-sk-action="Edit"]').click();
+  await input(page, 'Description').fill('Saved with its new item');
+  await input(page, 'Description').blur();
+  await addRow('MAT-10002');
+  await footer(page).locator('[data-sk-save]').click();
+  // a failed save stays in edit mode
+  await expect(page.locator('[data-sk-action="Edit"]')).toBeVisible();
+  await expect.poll(itemCount).toBe(before + 1);
+  expect((await get(page, 'purchasing', `PurchaseOrders('${po}')`)).Description).toBe('Saved with its new item');
 });
 
 test('P2-OP-24 delete in display mode asks for confirmation and goes back to the list', async ({ page }) => {

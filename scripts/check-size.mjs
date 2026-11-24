@@ -47,14 +47,16 @@ const MODULE_BUDGETS = {
   'v4/fe/macros/Field': 40, 'v4/fe/macros/Form': 41, 'kit/CreateDialog': 41, 'kit/HeaderFacet': 44, 'kit/QuickViewLink': 40,
   // stage 6 (D47): Table / TreeTable add the grouped analytical hierarchy, mass edit, paste, the table's own variant
   // management, quick variant selection and presentation / selection variant methods; Chart adds its p13n popup
-  // (m/p13n panels), variant management and toolbar overflow groups; FilterBar the variant key methods
-  'v4/fe/macros/Table': 100, 'v4/fe/macros/TreeTable': 100, 'v4/fe/macros/Chart': 48, 'v4/fe/macros/FilterBar': 32,
+  // (m/p13n panels), variant management and toolbar overflow groups; FilterBar the variant key methods.
+  // 100 → 102 (D54, D55): the toolbar's end buttons in "More" on narrow tables, the pending sub-table writes
+  'v4/fe/macros/Table': 102, 'v4/fe/macros/TreeTable': 102, 'v4/fe/macros/Chart': 48, 'v4/fe/macros/FilterBar': 32,
   'kit/ConditionInput': 23, 'kit/ValueHelpDialog': 23,
   // stage 7 (D48): Chart's action groups (split button, AI marker); Timeline grew with the shared texts
   'suite/ui/commons/Timeline': 17,
   // stage 6 (D47): ListReport adds the New Object dialog, combined views, Control variant management; ObjectPage the
-  // FE header action order, the stage 6 object page settings and Field's growth
-  'v4/fe/templates/ListReport': 140, 'v4/fe/templates/ObjectPage': 130,
+  // FE header action order, the stage 6 object page settings and Field's growth; ObjectPage 130 → 132 (D54, D55: the
+  // automatic sub-table type and the pending sub-table writes)
+  'v4/fe/templates/ListReport': 140, 'v4/fe/templates/ObjectPage': 132,
 };
 
 /** Budgets for what an application ships when it imports only this (React and React DOM excluded). */
