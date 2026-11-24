@@ -7,7 +7,10 @@
 A **limited OData V4 service on PostgreSQL**, written for what the smart-kit front end sends: reads (`$select`,
 `$expand`, `$filter` (with `any` / `all` over collection navigations), `$orderby`, `$top`/`$skip`, `$count`, `$search`, `$apply` with `filter`/`search`/`groupby`/
 `aggregate` (`sum`, `min`, `max`, `average`, `countdistinct`, `$count as`, custom aggregates by name with their unit)), value helps, `$metadata`, direct save (PATCH with ETag, POST to a set or a collection navigation,
-DELETE), bound actions. **Not** supported (answers 501): drafts, `$batch`, deep insert, PUT, functions, `$compute`.
+DELETE), bound actions, the TopLevels requests of tree tables (`Aggregation.RecursiveHierarchy` with
+`Hierarchy.RecursiveHierarchy`: levels, expanded nodes, `ancestors()` with `filter()` / `search()`, `orderby()`; the
+parent navigation needs a referential constraint; the nodes are read at once, at most `maxHierarchyNodes`, default
+100000). **Not** supported (answers 501): drafts, deep insert, PUT, functions, `$compute`.
 Node only (≥ 24); never import it in browser code.
 
 Layers: URL → AST (chevrotain parser) → query plan (Capabilities, data scope) → SQL (Kysely, every value a parameter,
@@ -113,6 +116,19 @@ export const approve: ActionHandler<unknown> = async ({ entity, db, messages, re
 
 `createODataService({ …, actions: { 'Shop.approve': approve } })`; show it in the UI with a `UI.DataFieldForAction`
 (`Action` = `Shop.approve`) in `UI.LineItem` or `UI.Identification`.
+
+The response is the bound entity, read after the action. When the action's result is **another** entity — a copy
+action (`UI.IsCopyAction`), which Fiori elements and smart-kit open after it ran — store it and return
+`returnEntity(entitySet, key)`:
+
+```ts
+import { returnEntity, type ActionHandler } from '@rhfan2019/smart-kit-server';
+
+export const copy: ActionHandler<unknown> = async ({ entity, db }) => {
+  const { order_no } = await db.insertInto('shop.sales_order').values({ customer: entity.Customer, status: 'NEW' }).returning('order_no').executeTakeFirstOrThrow();
+  return returnEntity('Orders', { OrderNo: order_no }); // the copy is the response; the UI opens it
+};
+```
 
 ## Unmanaged save: the application stores the entity
 

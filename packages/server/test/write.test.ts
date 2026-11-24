@@ -2,7 +2,7 @@
 // Skipped when the database is not set up (npm run pg:setup); CI sets SMART_KIT_REQUIRE_PG=1.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { actions, entitySets } from '../../../apps/pg-server/rules';
-import { createODataService, createPostgresDb, type ODataServiceOptions } from '../src/index';
+import { createODataService, createPostgresDb, returnEntity, type ODataServiceOptions } from '../src/index';
 import { metadataSource, storage } from './fixture';
 
 const DATABASE_URL = process.env.SMART_KIT_DATABASE_URL ?? 'postgresql://smart_kit_app@localhost:5432/smart_kit_purchasing';
@@ -48,6 +48,19 @@ describe.skipIf(!available)('writes: protocol', () => {
     expect((await call(service({ actions: {} }), 'POST', "PurchaseOrders('4500000001')/Purchasing.approve", {})).status).toBe(501);
     expect((await call(service({ readOnly: true }), 'PATCH', "PurchaseOrders('4500000001')", { Description: 'x' })).status).toBe(501);
     expect((await call(svc, 'PATCH', "PurchaseOrders('4599999999')", { Description: 'x' })).status).toBe(404);
+  });
+
+  it('TECH-034 a bound action can return another entity (a copy action opens the copy)', async () => {
+    const copied = service({ actions: { ...actions, 'Purchasing.approve': () => returnEntity('PurchaseOrders', { PurchaseOrder: '4500000002' }) } });
+    const r = await call(copied, 'POST', "PurchaseOrders('4500000001')/Purchasing.approve", {});
+    expect(r.status).toBe(200);
+    expect(r.body['@odata.context']).toBe('$metadata#PurchaseOrders/$entity');
+    expect(r.body.PurchaseOrder).toBe('4500000002');
+    // an entity set the service does not have, or a key without its parts: an error of the application
+    const unknown = service({ actions: { ...actions, 'Purchasing.approve': () => returnEntity('Nope', { id: 1 }) } });
+    expect((await call(unknown, 'POST', "PurchaseOrders('4500000001')/Purchasing.approve", {})).status).toBe(500);
+    const partial = service({ actions: { ...actions, 'Purchasing.approve': () => returnEntity('PurchaseOrders', {}) } });
+    expect((await call(partial, 'POST', "PurchaseOrders('4500000001')/Purchasing.approve", {})).status).toBe(500);
   });
 
   it('keeps writes inside the data scope', async () => {

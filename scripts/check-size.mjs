@@ -163,7 +163,7 @@ for (const s of SCENARIOS) report(s.name, await bundle(s.code, reactOnly), s.bud
 // code or dependencies may reach a browser bundle: core, the React package and the built demo app are scanned.
 console.log('\nNode-only packages (ADR-027):');
 const gz = (dir) => readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith('.js')).reduce((n, f) => n + gzipSync(readFileSync(join(dir, String(f)))).length, 0) / 1024;
-report('@rhfan2019/smart-kit-server (own code)', gz(SERVER_DIST), 34); // 30 → 34 (0.5.0, ADR-034): $batch, unmanaged save, unit of work
+report('@rhfan2019/smart-kit-server (own code)', gz(SERVER_DIST), 36); // 30 → 34 (0.5.0, ADR-034): $batch, unmanaged save, unit of work; 34 → 36 (D58): TopLevels of tree tables, returnEntity
 report('@rhfan2019/smart-kit-cli (own code)', gz(CLI_DIST), 12);
 const SERVER_ONLY = /\bfrom\s*["'](?:@rhfan2019\/smart-kit-(?:server|cli)|kysely|chevrotain|pg|pg-pool|pg-protocol|node:[a-z_/]+)["']|\bclass\s+\w*SqlBuilder\b|createODataService|PostgresDialect/;
 for (const [label, dir] of [['@rhfan2019/smart-kit-core dist', CORE_DIST], ['@rhfan2019/smart-kit dist', REACT_DIST], ['apps/demo build', DEMO_DIST]]) {

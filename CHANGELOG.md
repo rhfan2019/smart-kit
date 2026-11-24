@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added (D58, web-app-template handoff)
+
+- smart-kit-server: `returnEntity(entitySet, key)` lets a bound action return another entity than the bound one (a copy action's new entity, which the UI opens).
+- smart-kit-server: the TopLevels requests of tree tables (`Aggregation.RecursiveHierarchy` + `Hierarchy.RecursiveHierarchy`: levels, expanded nodes, `ancestors()` with `filter()` / `search()`, `orderby()`), with the hierarchy properties filled in; option `maxHierarchyNodes` (default 100000).
+
 ### Fixed (D56, web-app-template handoff)
 
 - Grid and tree table columns are as wide as their content (FE `enableAutoColumnWidth`, sap.m.table.Util `calcColumnWidth`): strings by MaxLength, dates and times by a sample in the locale's format, numbers by precision and scale; a Chinese date is no longer cut off and small number columns are narrow.

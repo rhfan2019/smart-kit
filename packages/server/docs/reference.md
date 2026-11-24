@@ -5,14 +5,14 @@
 
 ## `@rhfan2019/smart-kit-server`
 
-`ActionHandler` (type) · `AggregatePlan` (interface) · `applyLabels` (function) · `boundActions` (function) · `BoundExpr` (type) · `buildSchema` (function) · `CollectionPlan` (interface) · `ColumnInfo` (interface) · `createKysely` (function) · `createKyselyOnClient` (function) · `createODataService` (function) · `createPostgresDb` (function) · `EntitySetHooks` (interface) · `EntitySetInfo` (interface) · `errorBody` (function) · `escapeLike` (function) · `Expr` (type) · `KyselyOnPoolOptions` (interface) · `Literal` (type) · `mergeMetadata` (function) · `MetadataDocuments` (class) · `MetadataSource` (interface) · `NavigationInfo` (interface) · `ODataServerError` (class) · `ODataService` (interface) · `ODataServiceOptions` (interface) · `parseFilter` (function) · `parseQueryOptions` (function) · `parseResourcePath` (function) · `parseSearch` (function) · `Planner` (class) · `PostgresDbOptions` (interface) · `QueryOptions` (interface) · `Row` (type) · `ScopeFunction` (type) · `SearchExpr` (type) · `ServiceMessage` (interface) · `ServiceSchema` (interface) · `SqlBuilder` (class) · `StorageMapping` (interface) · `toNodeListener` (function) · `validationError` (function) · `WriteContext` (interface)
+`ActionHandler` (type) · `AggregatePlan` (interface) · `applyLabels` (function) · `boundActions` (function) · `BoundExpr` (type) · `buildSchema` (function) · `CollectionPlan` (interface) · `ColumnInfo` (interface) · `createKysely` (function) · `createKyselyOnClient` (function) · `createODataService` (function) · `createPostgresDb` (function) · `EntitySetHooks` (interface) · `EntitySetInfo` (interface) · `errorBody` (function) · `escapeLike` (function) · `Expr` (type) · `KyselyOnPoolOptions` (interface) · `Literal` (type) · `mergeMetadata` (function) · `MetadataDocuments` (class) · `MetadataSource` (interface) · `NavigationInfo` (interface) · `ODataServerError` (class) · `ODataService` (interface) · `ODataServiceOptions` (interface) · `parseFilter` (function) · `parseQueryOptions` (function) · `parseResourcePath` (function) · `parseSearch` (function) · `Planner` (class) · `PostgresDbOptions` (interface) · `QueryOptions` (interface) · `ReturnedEntity` (class) · `returnEntity` (function) · `Row` (type) · `ScopeFunction` (type) · `SearchExpr` (type) · `ServiceMessage` (interface) · `ServiceSchema` (interface) · `SqlBuilder` (class) · `StorageMapping` (interface) · `toNodeListener` (function) · `validationError` (function) · `WriteContext` (interface)
 
 ### `ActionHandler` — type
 
-A bound action: returns the changes of the bound entity (written with the next ETag; handed to the unmanaged `update` of the entity set when it has one), or nothing when the handler has stored everything itself.
+A bound action: returns the changes of the bound entity (written with the next ETag; handed to the unmanaged `update` of the entity set when it has one), nothing when the handler has stored everything itself, or `returnEntity(entitySet, key)` when the action's result is another entity (the handler has stored it).
 
 ```ts
-export type ActionHandler<C> = (e: WriteContext<C> & { entitySet: string; entity: Row; parameters: Row }) => Row | void | Promise<Row | void>;
+export type ActionHandler<C> = (e: WriteContext<C> & { entitySet: string; entity: Row; parameters: Row }) => Row | ReturnedEntity | void | Promise<Row | ReturnedEntity | void>;
 ```
 
 ### `AggregatePlan` — interface
@@ -246,6 +246,7 @@ new ODataServerError(status: number, code: string, message: string, target?: str
 | `db` | **yes** | `Kysely&lt;any>` | Kysely on PostgreSQL (dialect `PostgresDialect` with a `pg` pool). |
 | `storage` |  | `StorageMapping` | Tables and columns of the entity sets (the *.storage.json file of `smart-kit generate`). |
 | `maxPageSize` |  | `number` | Most rows per response; more rows are reached through |
+| `maxHierarchyNodes` |  | `number` | Most nodes a hierarchy request (TopLevels of a tree table) reads from an entity set; more answer 501. The nodes are read at once to build the tree. |
 | `searchFields` |  | `Record&lt;string, string[]>` | $search: property paths searched per entity set (default: the string properties of the entity type). |
 | `context` |  | `(request: Request) => C \| Promise&lt;C>` | Per-request context (the user, the tenant …), passed to `scope`. |
 | `scope` |  | `ScopeFunction&lt;C>` | Data scope (permissions) per entity set: an OData $filter over the set's own properties and any() / all() over its collection navigations (e.g. `_ScopeKeys/any(k: k/CompanyCode eq '1000')`), or undefined for no restriction. Applied wherever the set is read: the addressed set, $count, parents in the path, $expand, navigation paths and lambda operators in $filter and $orderby, $apply, and the reads of writes. Rows outside the scope do not exist for the request (404 for a key). Navigations inside a scope condition see all rows of their targets. |
@@ -318,6 +319,22 @@ System query options of one request or one $expand item.
 | `skip` |  | `number` |  |
 | `count` |  | `boolean` |  |
 | `apply` |  | `ApplyStep[]` |  |
+
+### `ReturnedEntity` — class
+
+The entity a bound action returns when it is not the bound one (`returnEntity`).
+
+```ts
+new ReturnedEntity(entitySet: string, key: Row)
+```
+
+### `returnEntity` — function
+
+Makes a bound action return another entity than the bound one, e.g. the new copy of a copy action (UI.IsCopyAction: Fiori elements and smart-kit open the entity the action returns). The response is that entity, read after the action's transaction, with `@odata.context` of its entity set.
+
+```ts
+returnEntity(entitySet: string, key: Row): ReturnedEntity
+```
 
 ### `Row` — type
 

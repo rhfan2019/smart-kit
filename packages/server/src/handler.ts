@@ -1,9 +1,10 @@
 // The service: a Web-standard Request -> Response handler (Node, Next.js route handlers, Hono, Express via ./node).
-import { buildModel, type MetaModel } from '@rhfan2019/smart-kit-core';
+import { buildModel, hierarchyOf, type MetaModel } from '@rhfan2019/smart-kit-core';
 import type { Kysely } from 'kysely';
 import { badRequest, errorBody, notFound, notImplemented, ODataServerError } from './errors';
 import { etagOf, formatGroup, formatRow, type FormatOptions } from './format';
 import { boundActions, MetadataDocuments, type MetadataSource } from './metadata';
+import { computedProperties, topLevels, topLevelsOf } from './hierarchy';
 import { parseQueryOptions, parseResourcePath } from './parser/url';
 import { Planner, type CollectionPlan, type ScopeFunction } from './plan';
 import { buildSchema, type ServiceSchema, type StorageMapping } from './schema';
@@ -20,6 +21,11 @@ export interface ODataServiceOptions<C = undefined> {
   db: Kysely<any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- tables are known only at run time
   /** Most rows per response; more rows are reached through @odata.nextLink (default 1000). */
   maxPageSize?: number;
+  /**
+   * Most nodes a hierarchy request (TopLevels of a tree table) reads from an entity set; more answer 501. The nodes
+   * are read at once to build the tree. @defaultValue 100000
+   */
+  maxHierarchyNodes?: number;
   /** $search: property paths searched per entity set (default: the string properties of the entity type). */
   searchFields?: Record<string, string[]>;
   /** Per-request context (the user, the tenant …), passed to `scope`. */
@@ -129,7 +135,9 @@ export function createODataService<C = undefined>(options: ODataServiceOptions<C
     const { segments, count } = parseResourcePath(rel.split('/').filter((s, i, all) => s !== '' || i < all.length - 1));
     if (!segments.length) throw notFound(`No resource at ${url.pathname}`);
     const query = url.search.startsWith('?') ? url.search.slice(1) : url.search;
-    const o = parseQueryOptions(query);
+    // a tree table's TopLevels request: its $apply is evaluated here, the other options as usual
+    const tree = request.method === 'GET' ? topLevelsOf(query) : undefined;
+    const o = parseQueryOptions(tree ? tree.rest : query);
     const ctx = shared ? shared.context : ((await options.context?.(request)) as C);
     const planner = new Planner<C>({ schema, maxPageSize, searchFields: options.searchFields, scope: options.scope, context: ctx });
     const target = planner.resolvePath(segments);
@@ -147,6 +155,41 @@ export function createODataService<C = undefined>(options: ODataServiceOptions<C
       const plan = planner.collection(target.set, { filter: o.filter, search: o.search }, { parent: target.parent });
       const [row] = await exec(builder.count(plan));
       return new Response(String(row?.count ?? 0), { status: 200, headers: { 'Content-Type': 'text/plain', 'OData-Version': '4.0' } });
+    }
+
+    if (tree) {
+      if (target.single) throw badRequest('InvalidPath', '$apply needs a collection.');
+      const set = target.set;
+      const def = hierarchyOf(model, set.typeName, tree.qualifier);
+      if (!def) throw badRequest('InvalidQuery', `${set.typeName} has no recursive hierarchy '${tree.qualifier}'.`);
+      if (!def.parentProperty) throw notImplemented(`Hierarchy '${tree.qualifier}': the parent navigation ${def.parentNavigation} needs a referential constraint (the parent's node id as a property).`);
+      const parentProperty = def.parentProperty;
+      const computed = new Set(computedProperties(def));
+      const raw = (name: string) => tree.rest.split('&').find((x) => new RegExp(`^(\\$|%24)${name}=`, 'i').test(x))?.split('=').slice(1).join('=');
+      const requested = raw('select') ? decodeURIComponent(raw('select')!).split(',').map((x) => x.trim()).filter(Boolean) : undefined;
+      const select = [...new Set([...(requested ?? Object.keys(set.columns)).filter((x) => !computed.has(x)), tree.nodeProperty, parentProperty])];
+      const allQuery = [`$select=${encodeURIComponent(select.join(','))}`, ...(raw('expand') ? [`$expand=${raw('expand')}`] : []), ...(tree.orderBy ? [`$orderby=${encodeURIComponent(tree.orderBy)}`] : [])].join('&');
+      const maxNodes = options.maxHierarchyNodes ?? 100000;
+      const nodesPlanner = new Planner<C>({ schema, maxPageSize: maxNodes, searchFields: options.searchFields, scope: options.scope, context: ctx });
+      const readAll = async (qs: string) => {
+        const plan = nodesPlanner.collection(set, parseQueryOptions(qs), { parent: target.parent });
+        const rows = await exec(builder.collection(plan));
+        if (plan.pageSize && plan.top !== undefined && rows.length > plan.top) throw notImplemented(`The hierarchy of ${set.name} has more than ${maxNodes} nodes (maxHierarchyNodes).`);
+        return rows.map((r) => formatRow(plan, r, fmt, true));
+      };
+      const nodes = await readAll(allQuery);
+      const matching = tree.limit ? new Set((await readAll(`$select=${encodeURIComponent(tree.nodeProperty)}&${tree.limit}`)).map((r) => String(r[tree.nodeProperty] ?? ''))) : undefined;
+      let shown = topLevels(def, parentProperty, nodes, matching, tree);
+      // the node and parent ids were read to build the tree: left out again when they were not asked for
+      if (requested) {
+        const extra = [tree.nodeProperty, parentProperty].filter((x) => !requested.includes(x));
+        if (extra.length) shown = shown.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !extra.includes(k))));
+      }
+      const body: Record<string, unknown> = { '@odata.context': `$metadata#${set.name}` };
+      if (o.count) body['@odata.count'] = shown.length;
+      const skip = o.skip ?? 0;
+      body.value = o.top === undefined ? shown.slice(skip) : shown.slice(skip, skip + o.top);
+      return json(200, body, ieee754);
     }
 
     if (o.apply) {
@@ -254,20 +297,23 @@ export function createODataService<C = undefined>(options: ODataServiceOptions<C
       if (m) h['sap-messages'] = m;
       return h;
     };
-    const entityResponse = async (status: number, key: Record<string, unknown>, extra: Record<string, string> = {}) => {
-      const row = await writer.read(readDb, target.set, key, fmt);
-      if (!row) throw notFound(`${label} not found.`);
+    const entityResponse = async (status: number, key: Record<string, unknown>, extra: Record<string, string> = {}, set = target.set) => {
+      const row = await writer.read(readDb, set, key, fmt);
+      if (!row) throw notFound(set === target.set ? `${label} not found.` : `The ${set.name} entity the action returned was not found.`);
       const etag = row['@odata.etag'] as string | undefined;
       const h = headers({ ...extra, ...(etag ? { ETag: etag } : {}) });
       if (minimal) return new Response(null, { status: 204, headers: { 'OData-Version': '4.0', ...h } });
-      return json(status, { '@odata.context': `$metadata#${target.set.name}/$entity`, ...row }, ieee754, h);
+      return json(status, { '@odata.context': `$metadata#${set.name}/$entity`, ...row }, ieee754, h);
     };
     const keyOnly = () => {
       if (!target.single || !target.key) throw badRequest('InvalidPath', `${request.method} needs a single entity addressed by its key.`);
       return target.key;
     };
 
-    if (request.method === 'POST' && action) return entityResponse(200, await writer.action(readDb, target.set, keyOnly(), action, body, label));
+    if (request.method === 'POST' && action) {
+      const result = await writer.action(readDb, target.set, keyOnly(), action, body, label);
+      return entityResponse(200, result.key, {}, result.set);
+    }
     if (request.method === 'POST') {
       if (target.single) throw new ODataServerError(405, 'MethodNotAllowed', `POST to a single ${target.set.name} entity is not supported.`);
       const parent = target.parent ? { set: target.parent.set, key: target.parent.key, join: target.parent.navigation.join! } : undefined;

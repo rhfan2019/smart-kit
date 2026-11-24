@@ -69,11 +69,26 @@ export interface EntitySetHooks<C> {
   delete?(e: WriteContext<C> & { entitySet: string; key: Row; current: Row }): void | Promise<void>;
 }
 
+/** The entity a bound action returns when it is not the bound one (`returnEntity`). */
+export class ReturnedEntity {
+  constructor(readonly entitySet: string, readonly key: Row) {}
+}
+
+/**
+ * Makes a bound action return another entity than the bound one, e.g. the new copy of a copy action (UI.IsCopyAction:
+ * Fiori elements and smart-kit open the entity the action returns). The response is that entity, read after the
+ * action's transaction, with `@odata.context` of its entity set.
+ */
+export function returnEntity(entitySet: string, key: Row): ReturnedEntity {
+  return new ReturnedEntity(entitySet, key);
+}
+
 /**
  * A bound action: returns the changes of the bound entity (written with the next ETag; handed to the unmanaged
- * `update` of the entity set when it has one), or nothing when the handler has stored everything itself.
+ * `update` of the entity set when it has one), nothing when the handler has stored everything itself, or
+ * `returnEntity(entitySet, key)` when the action's result is another entity (the handler has stored it).
  */
-export type ActionHandler<C> = (e: WriteContext<C> & { entitySet: string; entity: Row; parameters: Row }) => Row | void | Promise<Row | void>;
+export type ActionHandler<C> = (e: WriteContext<C> & { entitySet: string; entity: Row; parameters: Row }) => Row | ReturnedEntity | void | Promise<Row | ReturnedEntity | void>;
 
 /** 400 with error details, the shape smart-kit shows at the fields (ADR-023). */
 export function validationError(message: string, details: { code: string; message: string; target?: string }[], code = 'VALIDATION_FAILED') {
@@ -353,13 +368,20 @@ export class Writer<C> {
       const current = await this.current(trx, set, key, label);
       this.checkIfMatch(set, current);
       const changes = await handler({ ...ctx, entitySet: set.name, entity: current, parameters });
+      if (changes instanceof ReturnedEntity) {
+        const target = this.o.schema.entitySets[changes.entitySet];
+        if (!target) throw new Error(`[smart-kit-server] action ${qualified} returned an entity of the unknown entity set '${changes.entitySet}'`);
+        const missing = target.keys.filter((k) => changes.key[k] === undefined || changes.key[k] === null);
+        if (missing.length) throw new Error(`[smart-kit-server] action ${qualified} returned a key of ${target.name} without ${missing.join(', ')}`);
+        return { set: target, key: this.keyOf(target, changes.key) };
+      }
       if (changes && Object.keys(changes).length) {
         for (const k of Object.keys(changes)) if (!set.columns[k]) throw new Error(`[smart-kit-server] action ${qualified} returned an unknown property '${k}'`);
         const update = this.o.hooks[set.name]?.update;
         if (update) await Promise.resolve(update({ ...ctx, entitySet: set.name, key: this.keyOf(set, current), current, patch: changes, data: { ...current, ...changes } })).catch(databaseError);
         else await this.writeChanges(trx, set, current, { ...current, ...changes });
       }
-      return this.keyOf(set, current);
+      return { set, key: this.keyOf(set, current) };
     });
   }
 

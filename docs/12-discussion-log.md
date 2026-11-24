@@ -1078,3 +1078,12 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 2. **曾经的误改**：一度改成只算列属性自己（编码），核对 FE 源码后撤回。
 3. **顺带修正**：单位按 mdc 加 2.5rem 间隙（原来量“EUR”的宽度），有 Criticality 时按 FE `_computeVisualSettingsForPropertyCriticality` 加 1rem。
 4. **给模板的建议**：列宽由文本属性的 MaxLength 决定。把代码表 `Name` 的 MaxLength 设成实际长度（10 约 100px），或在 `controlConfiguration` 的列上写 `width`（FE 的列宽设置），或用 `HTML5.CssDefaults/width`。
+
+## D58 模板清单的服务端功能缺口：绑定动作返回别的记录、层级查询（2026-11-23）
+
+**用户**：草稿和行内编辑暂缓（第 13、17 项）；其余能修就修，跑一次相关测试，通知模板会话。
+
+1. **第 15 项 绑定动作返回别的记录**（模板 TECH-034）：smart-kit-server 的动作处理函数原来只能返回被绑定实体的修改，响应总是被绑定的那条。新增 `returnEntity(entitySet, key)`（和类 `ReturnedEntity`）：处理函数自己存好新记录后返回它，响应就是那条记录，`@odata.context` 是它的实体集；实体集不存在或键不全时是应用的错误（500）。客户端不用改：表格和对象页的复制（`UI.IsCopyAction`）本来就按返回记录导航。
+2. **第 16 项 层级查询**（模板 access.md 6.3）：smart-kit-server 现在能处理树表的 `$apply=[ancestors(…filter()/search()…,keep start)/][orderby(…)/]com.sap.vocabularies.Hierarchy.v1.TopLevels(…)`（新文件 `hierarchy.ts`）。服务端按请求的 `$select`、`$expand` 和 `orderby` 一次读出实体集的全部节点（数据范围、授权、格式化照常；计算属性不读），按 `ancestors` 的筛选、搜索找出匹配的节点，再用和 core 内存数据源相同的算法给出可见节点、DrillState、DistanceFromRoot、LimitedDescendantCount、Matched、MatchedDescendantCount，最后分页、计数。限制：父导航要有参照约束（父节点 id 是一个属性），节点最多 `maxHierarchyNodes`（默认 100000），超过时返回 501。模板可以去掉浏览器里的 `withTreeInMemory`。
+3. **第 18 项 副作用**：在直接保存下不做。没有服务端会话，保存前算不出联动的值；保存后整页本来就会重读。和草稿一起再议。
+4. **测试**：服务端 `write.test.ts`（PostgreSQL 上，`returnEntity` 的正常和出错情况）、`hierarchy.test.ts`（用 core 生成的真实请求，结果与内存数据源逐行一致：只显示根、展开一层、单个节点展开或收起、全部展开，以及带筛选）。handler 里接线的那段没有数据库层面的测试（PG 测试库没有层级表），由模板在真实服务上验证。单元测试全部通过（AL-06 偶发失败，单独重跑通过）、`e2e:pg` 151 条通过。服务端体积 34 → 36 KB。
