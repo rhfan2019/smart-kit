@@ -96,4 +96,26 @@ describe('Common.SideEffects (D61)', () => {
     await se.fieldChanged({ ...row, parent: undefined }, 'Plant', Promise.resolve()); // no SideEffects of its own
     expect(read).toHaveBeenCalledWith(row.path, { select: ['NetAmount'], expand: [] });
   });
+
+  it('FE targets: no targets refresh the whole entity; a TriggerAction without targets is only invoked; SourceEntitiesInserted / Deleted per operation', async () => {
+    const extra = buildModel(template.replace('<Annotations Target="Purchasing.PurchaseOrder">\n', `<Annotations Target="Purchasing.PurchaseOrder">
+        <Annotation Term="Common.SideEffects" Qualifier="Whole"><Record><PropertyValue Property="SourceProperties"><Collection><PropertyPath>Notes</PropertyPath></Collection></PropertyValue></Record></Annotation>
+        <Annotation Term="Common.SideEffects" Qualifier="OnlyAction"><Record><PropertyValue Property="SourceProperties"><Collection><PropertyPath>Description</PropertyPath></Collection></PropertyValue><PropertyValue Property="TriggerAction" String="Purchasing.approve"/></Record></Annotation>
+        <Annotation Term="Common.SideEffects" Qualifier="Inserted"><Record><PropertyValue Property="SourceEntitiesInserted"><Collection><NavigationPropertyPath>_Item</NavigationPropertyPath></Collection></PropertyValue><PropertyValue Property="TargetProperties"><Collection><String>Status</String></Collection></PropertyValue></Record></Annotation>
+`));
+    const read = vi.fn(async () => ({}));
+    const invoke = vi.fn(async () => ({}));
+    const se = new SideEffectsRuntime(extra, { read, invoke } as unknown as DataProvider);
+    const refresh = vi.fn();
+    se.subscribe({ refresh });
+    await se.fieldChanged(page, 'Notes', Promise.resolve());
+    expect(refresh).toHaveBeenCalledWith(page.path);
+    refresh.mockClear();
+    await se.fieldChanged(page, 'Description', Promise.resolve());
+    expect(invoke).toHaveBeenCalledWith('Purchasing.approve', { path: page.path });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    expect(sideEffectsOfNavigation(extra, page, '_Item', 'insert').map((x) => x.qualifier).sort()).toEqual(['Inserted', 'ItemTotals']);
+    expect(sideEffectsOfNavigation(extra, page, '_Item', 'delete').map((x) => x.qualifier)).toEqual(['ItemTotals']);
+  });
 });

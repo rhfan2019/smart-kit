@@ -147,6 +147,7 @@ The `draft` option of the service.
 | `user` | **yes** | `(context: C) => string` | The user of a request (the owner of the drafts it creates). |
 | `lockTimeout` |  | `number` | Seconds the exclusive lock of a draft lasts after its last change (RAP: 15 minutes). |
 | `adminTable` |  | `string` | Table of the draft administrative data ("schema.table", RAP SDRAFT_ADMIN). |
+| `lifetimeDays` |  | `number` | Days a draft lives after its last change; older drafts are discarded (RAP draft lifetime, P28D). |
 
 ### `EntitySetHooks` — interface
 

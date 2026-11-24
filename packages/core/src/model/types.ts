@@ -172,6 +172,12 @@ export interface SideEffectsModel {
   sourceProperties: string[];
   /** Navigation property paths whose entities are sources (created, deleted or changed). */
   sourceEntities: string[];
+  /** Sources only when entities of these navigations are created (SourceEntitiesInserted). */
+  sourceEntitiesInserted?: string[];
+  /** Sources only when entities of these navigations change (SourceEntitiesUpdated). */
+  sourceEntitiesUpdated?: string[];
+  /** Sources only when entities of these navigations are deleted (SourceEntitiesDeleted). */
+  sourceEntitiesDeleted?: string[];
   /** Property paths to read again ("Total", "_Item/Amount", "*"). */
   targetProperties: string[];
   /** Navigation property paths to read again. */
@@ -435,6 +441,8 @@ export interface DraftModel {
   preparationAction?: string;
   discardAction?: string;
   newAction?: string;
+  /** Common.DraftRoot ResumeAction (RAP Resume): invoked when a draft of an existing object is opened (FE). */
+  resumeAction?: string;
 }
 
 export interface FieldModel {

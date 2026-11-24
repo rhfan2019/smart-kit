@@ -22,17 +22,6 @@
       "port": 4400
     },
     {
-      "name": "pg-draft",
-      "runtimeExecutable": "env",
-      "runtimeArgs": [
-        "PG_DRAFT=1",
-        "npm",
-        "run",
-        "pg"
-      ],
-      "port": 4402
-    },
-    {
       "name": "demo-pg",
       "runtimeExecutable": "env",
       "runtimeArgs": [
@@ -44,6 +33,15 @@
         "demo"
       ],
       "port": 4401
+    },
+    {
+      "name": "pg",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "pg"
+      ],
+      "port": 4402
     }
   ]
 }

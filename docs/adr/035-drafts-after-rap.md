@@ -9,5 +9,11 @@
   4. 写：草稿里的新建、修改只跑 `beforeCreate` / `beforeUpdate`（`e.draft` 为真，相当于 RAP 的 on modify 确定），结果存进草稿表；`e.change(…)` 改同一草稿里的其他实体（例如子行改了，父的合计跟着变，RAP 用 EML 做的事）。删除节点：新建的直接删，其余标 D（R 变 L）。
   5. Edit 按 RAP 复制（操作码 N）并加独占锁；锁在 `lockTimeout`（默认 900 秒）内没有改动就进入乐观阶段：他人带 PreserveChanges 编辑回 409“有未保存的更改”，不带时丢弃原草稿；本人可 Resume。Activate 先比对 Edit 时记下的根 ETag（总 ETag），再按操作码落库（C 新建、U 改、R 改或建、D/L 删除，删除先删下层），走应用的 create / update / delete 和前后钩子（on save 的编号、校验在这里），最后删掉草稿。Discard 删整份草稿（DELETE 草稿根也行）。
 - **决定（客户端，D61）**：core `SideEffectsModel`（`EntityTypeModel.sideEffects`）和 `SideEffectsRuntime`：字段的属性是唯一源属性、或字段的实体是 SourceEntities 时立即请求，多个源属性的等焦点离开字段组；上下文沿父级最多上找两层；子表新建、删除触发父实体以该导航为 SourceEntities 的 SideEffects；先调 TriggerAction，再重读目标属性（一次 `$select`），导航目标刷新对应子表；失败的下次同一上下文改动时重发。只在草稿里做（直接保存服务端没有可读的东西）。草稿单元格的 PATCH 响应只取 ETag（对齐 `$$patchWithoutSideEffects`，改 D60）。
-- **代价 / 没做**：draftfieldchanges、草稿的 `Prepare` 校验（Prepare 目前只返回草稿；校验在 Activate 的 on save 钩子里）、草稿超期清理、协作草稿、事件驱动的 SideEffects（WebSocket）、`SourceEntitiesInserted/Updated/Deleted`；客户端的 Resume（服务端每次改动都会续锁）；草稿里的删除不跑钩子，父合计要等保存（pg 示例如此）。模板要把实体改成草稿并在 `beforeUpdate` 里按 `e.draft` 算干重、写 SideEffects 注解。
+- **补充（2026-11-24，D62，对照 help.sap.com 的 RAP 文档和 SAPUI5 文档后修正，证据见 `docs/36`）**：
+  1. Edit 的 PreserveChanges 按 RAP：为真时只要已有草稿就 409（本人的 DraftExists，他人锁着 DraftLocked，他人锁已过期 DraftUnsavedChanges）；为假时覆盖（他人锁着仍拒绝）。客户端按 FE `createDraftFromActiveDocument`：409 时接手本人创建的草稿，他人未保存的更改先确认再以 PreserveChanges=false 编辑。
+  2. Prepare 在保存点里试运行激活再回滚，校验错误作为消息返回（RAP：Prepare 只报告，不失败；失败的阻止随后的 Activate）。
+  3. Resume 和 Activate 都比对总 ETag；他人锁着时正式根上的绑定动作和删除都拒绝；新建时他人乐观阶段的同键草稿丢弃；草稿寿命 `lifetimeDays` 默认 28 天（RAP P28D）。
+  4. 客户端：根有 DiscardAction 时取消用它（FE deleteDraft）；直接打开已有正式版本的草稿时调 ResumeAction（FE handleDraftResumeAction）；SideEffects 没有目标时刷新整条实体、只有 TriggerAction 时只调用，读 SourceEntitiesInserted/Updated/Deleted。
+  5. 示例：PostgreSQL 服务同时提供 `/odata/purchasing/`（直接保存）和 `/odata/purchasing-draft/`（草稿，订单和行项目各一张草稿表）；示例的“采购订单（草稿）”在 PostgreSQL 模式下用后者。
+- **代价 / 没做**：draftfieldchanges、草稿的 `Prepare` 校验（Prepare 目前只返回草稿；校验在 Activate 的 on save 钩子里）、草稿超期清理、协作草稿、事件驱动的 SideEffects（WebSocket）、`SourceEntitiesInserted/Updated/Deleted`；草稿里的删除不跑钩子，父合计要等保存（pg 示例如此）。模板要把实体改成草稿并在 `beforeUpdate` 里按 `e.draft` 算干重、写 SideEffects 注解。
 - **状态**：采纳（2026-11-24，D61）。

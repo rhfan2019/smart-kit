@@ -10,7 +10,7 @@ import { ChevronDown } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   capabilitiesFor, resolvePath, childPathOf, ConcurrencyError, DERIVED_GENERAL_SECTION, entityPathOf, hiddenPaths, isDraftRow, isHiddenFor, messagesFromError, resolveEntityPath,
-  SideEffectsRuntime, siblingPath, targetEntitySet, type ActionModel, type EditSession, type FieldModel, type FormGroupModel, type HeaderFacetModel, type Message, type Row,
+  DraftUnsavedChangesError, SideEffectsRuntime, siblingPath, targetEntitySet, type ActionModel, type EditSession, type FieldModel, type FormGroupModel, type HeaderFacetModel, type Message, type Row,
   type SectionModel, type SubSectionModel,
 } from '@rhfan2019/smart-kit-core';
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
@@ -377,6 +377,8 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
   const [draftStatus, setDraftStatus] = useState<'saving' | 'saved' | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<'discard' | 'delete' | null>(null);
+  // FE createDraftFromActiveDocument: another user's draft has unsaved changes (its lock expired)
+  const [unsavedBy, setUnsavedBy] = useState<string | null>(null);
   const editing = mode !== 'display';
   // The draft switch (FE DraftToggle) shows the saved version of a draft: `shown` is then 'active'.
   const [shown, setShown] = useState<'active' | undefined>(undefined);
@@ -501,18 +503,20 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
   const errors = fieldErrors(messages.messages);
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['smart-kit'] });
 
-  const startEdit = async () => {
+  const startEdit = async (o?: { preserveChanges?: boolean }) => {
     if (!obj.data) return;
     setBusy(true);
+    setUnsavedBy(null);
     try {
-      const s = await strategy.begin(activePath, obj.data);
+      const s = await strategy.begin(activePath, obj.data, o);
       setSession(s);
       setValues({ ...s.values });
       setShown(undefined);
       setMode('edit');
       messages.clear();
     } catch (e) {
-      messages.add(messagesFromError(e));
+      if (e instanceof DraftUnsavedChangesError) setUnsavedBy(e.user);
+      else messages.add(messagesFromError(e));
     } finally {
       setBusy(false);
     }
@@ -1206,6 +1210,15 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
         </Modal>
       ) : null}
       {runner.dialogs}
+      <Modal opened={unsavedBy !== null} onClose={() => setUnsavedBy(null)} title={t('draft.unsavedChanges')} data-sk-confirm="unsaved-changes">
+        <Stack>
+          <Text style={{ whiteSpace: 'pre-line' }}>{t('edit.unsavedChangesByUser', { user: unsavedBy ?? '' })}</Text>
+          <Group justify="flex-end">
+            <Button onClick={() => void startEdit({ preserveChanges: false })} data-sk-confirm-ok>{t('actions.edit')}</Button>
+            <Button variant="default" onClick={() => setUnsavedBy(null)}>{t('common.cancel')}</Button>
+          </Group>
+        </Stack>
+      </Modal>
       <Modal opened={confirm !== null} onClose={() => setConfirm(null)} title={confirm === 'delete' ? t('delete.title') : t('edit.discardDraft')} data-sk-confirm={confirm ?? undefined}>
         <Stack>
           <Text>{confirm === 'delete' ? t('delete.confirmOne', { name: heading }) : t('edit.discardQuestion')}</Text>

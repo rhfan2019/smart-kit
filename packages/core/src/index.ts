@@ -59,7 +59,7 @@ export { ODataError, ConcurrencyError, errorFromResponse, isAbortError, type ODa
 export { MemoryVariantStore, ODataVariantStore, STANDARD_VARIANT_ID, type ODataVariantStoreOptions, type Variant, type VariantContent, type VariantStore } from './state/variants';
 export { MemoryPageStateStore, createSessionPageStateStore, type PageStateStore } from './state/pageState';
 export type { NavigationAdapter, NavigationTarget, SemanticTarget, SemanticTargetRequest } from './state/navigation';
-export { DirectEditStrategy, DraftEditStrategy, editStrategyFor, siblingPath, isDraftRow, type EditSession, type EditStrategy } from './state/edit';
+export { DirectEditStrategy, DraftEditStrategy, DraftUnsavedChangesError, editStrategyFor, siblingPath, isDraftRow, type EditSession, type EditStrategy } from './state/edit';
 export { PendingChanges, TRANSIENT, TRANSIENT_ID } from './state/pending';
 export { SideEffectsRuntime, sideEffectsOfField, sideEffectsOfNavigation, sideEffectsGroupsOf, type SideEffectsContext, type SideEffectsListener } from './state/sideEffects';
 

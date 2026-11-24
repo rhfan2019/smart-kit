@@ -215,7 +215,7 @@ export function afterRead(e: { row: Row; language: string }) {
 
 /**
  * Drafts of the purchasing service (smart-kit-server `draft` option, after SAP RAP: `with draft;`, a draft table per
- * entity, `association _Item { create; with draft; }`). Used with PG_DRAFT=1 and by the draft tests; the tables are
+ * entity, `association _Item { create; with draft; }`). Used by /odata/purchasing-draft/ and the draft tests; the tables are
  * created by setup.ts (`draftTablesSql()`), in their own schema so that `smart-kit generate` does not read them.
  */
 export function draft<C>(user: (context: C) => string): DraftOptions<C> {

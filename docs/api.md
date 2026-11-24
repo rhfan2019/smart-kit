@@ -55,6 +55,7 @@
 - `DERIVED_GENERAL_SECTION`
 - `DirectEditStrategy`
 - `DraftEditStrategy`
+- `DraftUnsavedChangesError`
 - `editStrategyFor`
 - `encodeOption`
 - `EntityPathError`

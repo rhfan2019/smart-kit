@@ -47,6 +47,8 @@ export interface DraftOptions<C> {
   lockTimeout?: number;
   /** Table of the draft administrative data ("schema.table", RAP SDRAFT_ADMIN). @defaultValue "smart_kit.draft_admin" */
   adminTable?: string;
+  /** Days a draft lives after its last change; older drafts are discarded (RAP draft lifetime, P28D). @defaultValue 28 */
+  lifetimeDays?: number;
 }
 
 /** Names of the draft actions (RAP's). */
@@ -344,11 +346,13 @@ export class Drafts<C> {
   private readonly tables = new Map<string, Sql>();
   private readonly A: Sql;
   private readonly timeout: number;
+  private readonly lifetimeDays: number;
 
   constructor(readonly schema: ServiceSchema, readonly options: DraftOptions<C>) {
     draftSets(schema, options as DraftOptions<unknown>);
     this.A = sql.id(...tableName(options.adminTable ?? 'smart_kit.draft_admin', 'adminTable'));
     this.timeout = options.lockTimeout ?? 900;
+    this.lifetimeDays = options.lifetimeDays ?? 28;
     for (const [name, e] of Object.entries(options.entitySets)) {
       this.tables.set(name, sql.id(...tableName(e.draftTable, 'draftTable')));
       this.compositions.set(name, (e.compositions ?? []).map((nav) => {
@@ -452,6 +456,12 @@ export class Drafts<C> {
     return uuid;
   }
 
+  /** Discards the drafts not changed within their lifetime (RAP: the draft life-cycle service, P28D by default). */
+  private async purgeExpired(db: Db) {
+    const old = await sql<{ draft_uuid: string }>`select draft_uuid from ${this.A} where last_changed_at < now() - make_interval(days => ${this.lifetimeDays})`.execute(db);
+    for (const r of old.rows) await this.discardAll(db, String(r.draft_uuid));
+  }
+
   /** Deletes a whole draft: its rows in every draft table, then its administrative data. */
   private async discardAll(db: Db, uuid: string) {
     for (const t of this.tables.values()) await sql`delete from ${t} where draftadministrativedatauuid = ${uuid}::uuid`.execute(db);
@@ -485,7 +495,13 @@ export class Drafts<C> {
   /** A new draft: a root (POST to the entity set, operation C) or a node below a draft (C, or R over a deleted one). */
   async create(db: Db, user: string, set: EntitySetInfo, data: Row, parent?: Row): Promise<Row> {
     this.checkKey(set, data);
-    const existing = await this.draftRow(db, set, data);
+    await this.purgeExpired(db);
+    let existing = await this.draftRow(db, set, data);
+    // RAP uniqueness check: a key held by another user's draft in its optimistic phase is free again (that draft is discarded)
+    if (existing && existing.admin.created_by !== user && !existing.admin.locked) {
+      await this.discardAll(db, existing.admin.draft_uuid);
+      existing = undefined;
+    }
     if (!parent) {
       const active = await sql`select 1 from ${sql.id(...set.table)} as t where ${this.keyCond(set, 't', data)}`.execute(db);
       if (active.rows.length || existing) throw new ODataServerError(409, 'DuplicateKey', 'An entity with this key already exists.');
@@ -535,9 +551,13 @@ export class Drafts<C> {
     await this.discardAll(db, String(current.DraftAdministrativeData_DraftUUID));
   }
 
-  /** Resume (RAP): the owner of a draft whose lock expired takes the exclusive lock again. */
-  async resume(db: Db, user: string, set: EntitySetInfo, current: Row): Promise<Row> {
+  /**
+   * Resume (RAP): the owner of a draft whose lock expired takes the exclusive lock again — only while the active
+   * object is unchanged since Edit (total ETag); otherwise the draft is outdated (409).
+   */
+  async resume(db: Db, user: string, set: EntitySetInfo, current: Row, read: (set: EntitySetInfo, key: Row) => Promise<Row | undefined>): Promise<Row> {
     if (!set.draft?.root) throw badRequest('InvalidBinding', `${DRAFT_ACTIONS.resume} is bound to draft roots.`);
+    await this.checkTotalEtag(db, set, current, read);
     await this.touch(db, String(current.DraftAdministrativeData_DraftUUID), user);
     return this.keyOf(set, current, false);
   }
@@ -551,15 +571,18 @@ export class Drafts<C> {
   async edit(db: Db, user: string, set: EntitySetInfo, current: Row, preserveChanges: boolean): Promise<Row> {
     if (!set.draft?.root) throw badRequest('InvalidBinding', `${DRAFT_ACTIONS.edit} is bound to draft roots.`);
     if (current.IsActiveEntity === false) return this.keyOf(set, current, false);
+    await this.purgeExpired(db);
     const existing = await this.draftRow(db, set, current);
     if (existing) {
+      // RAP Edit: PreserveChanges true refuses while a draft exists (FE then edits the user's own draft, or asks
+      // before overwriting another user's unsaved changes); false overwrites it — not while another user holds the lock
       const a = existing.admin;
-      if (a.created_by === user && preserveChanges) {
-        await this.touch(db, a.draft_uuid, user);
-        return this.keyOf(set, current, false);
-      }
       if (a.created_by !== user && a.locked) throw new ODataServerError(409, 'DraftLocked', `The object is locked: ${a.in_process_by} is editing it.`);
-      if (a.created_by !== user && preserveChanges) throw new ODataServerError(409, 'DraftUnsavedChanges', `${a.created_by} has unsaved changes of the object.`);
+      if (preserveChanges) {
+        throw a.created_by === user
+          ? new ODataServerError(409, 'DraftExists', 'You already have a draft of this object.')
+          : new ODataServerError(409, 'DraftUnsavedChanges', `${a.created_by} has unsaved changes of the object.`);
+      }
       await this.discardAll(db, a.draft_uuid);
     }
     const uuid = await this.newAdmin(db, set, user, set.etag ? current[set.etag] : undefined);
@@ -593,17 +616,29 @@ export class Drafts<C> {
    * properties that may change and differ), R update or create, D / L delete, N only its nodes — and discards the draft.
    * The root's ETag must still be the one Edit saw (RAP total ETag). Returns the active root's key.
    */
+  /** The root's ETag must still be the one Edit saw (RAP total ETag); 409 when the active object changed since. */
+  private async checkTotalEtag(db: Db, set: EntitySetInfo, current: Row, read: (set: EntitySetInfo, key: Row) => Promise<Row | undefined>) {
+    const own = await this.draftRow(db, set, current);
+    if (!own?.hasActive || !set.etag || own.admin.active_document_etag === null) return;
+    const active = await read(set, this.keyOf(set, current, true));
+    if (!active) throw new ODataServerError(409, 'ActiveEntityGone', `The ${set.name} entity of the draft no longer exists.`);
+    if (String(active[set.etag]) !== own.admin.active_document_etag) throw new ODataServerError(409, 'ActiveEntityChanged', 'The object was changed by someone else after the draft was created.');
+  }
+
+  /** Refuses a change of an active root (e.g. a bound action) while another user holds the draft's exclusive lock. */
+  async checkNotLocked(db: Db, user: string, set: EntitySetInfo, current: Row) {
+    if (!set.draft?.root) return;
+    const existing = await this.draftRow(db, set, current);
+    if (existing && existing.admin.created_by !== user && existing.admin.locked) throw new ODataServerError(409, 'DraftLocked', `The object is locked: ${existing.admin.in_process_by} is editing it.`);
+  }
+
   async activate(db: Db, set: EntitySetInfo, current: Row, w: ActiveWrites): Promise<Row> {
     if (!set.draft?.root) throw badRequest('InvalidBinding', `${DRAFT_ACTIONS.activate} is bound to draft roots.`);
     if (current.IsActiveEntity !== false) throw badRequest('NotADraft', `${DRAFT_ACTIONS.activate} is called on a draft (IsActiveEntity=false).`);
     const uuid = String(current.DraftAdministrativeData_DraftUUID);
     const own = (await this.draftRow(db, set, current))!;
     const draftRoot = { ...own.row, DraftAdministrativeData_DraftUUID: uuid };
-    if (own.hasActive && set.etag && own.admin.active_document_etag !== null) {
-      const active = await w.read(set, this.keyOf(set, current, true));
-      if (!active) throw new ODataServerError(409, 'ActiveEntityGone', `The ${set.name} entity of the draft no longer exists.`);
-      if (String(active[set.etag]) !== own.admin.active_document_etag) throw new ODataServerError(409, 'ActiveEntityChanged', 'The object was changed by someone else after the draft was created.');
-    }
+    await this.checkTotalEtag(db, set, current, w.read);
     const activeRoot = await this.saveOne(set, own.row, own.hasActive ? 'U' : 'C', w);
     const removeTree = async (s: EntitySetInfo, draft: Row) => {
       for (const c of this.compositions.get(s.name) ?? []) for (const ch of await this.children(db, c, s, draft)) await removeTree(this.schema.entitySets[c.target]!, ch.row);

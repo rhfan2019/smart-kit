@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 // End-to-end tests of the demo app against the PostgreSQL-backed purchasing service (apps/pg-server, ADR-027):
 // /odata/purchasing/ comes from smart-kit-server on PostgreSQL; the other services and the supplier logos still come
-// from the in-memory test service (the draft service too: drafts are not part of the PostgreSQL service).
+// from the in-memory test service. /odata/purchasing-draft/ (drafts after SAP RAP) comes from PostgreSQL too.
 // Prerequisite: the database (npm run pg:setup). Run: npm run e2e:pg.
 const MOCK_PORT = process.env.E2E_MOCK_PORT ?? '4400';
 const PG_PORT = process.env.E2E_PG_PORT ?? '4402';
@@ -19,7 +19,7 @@ process.env.E2E_EXTRA_RESET = `${PG}/test/reset`;
 export default defineConfig({
   testDir: 'tests/e2e',
   // Reused UI specs (they read /odata/purchasing/, here from PostgreSQL) plus tests/e2e/pg.
-  // The draft scenarios of p2-edit / p2-server use the draft service, which stays on the in-memory test service.
+  // /odata/purchasing-draft/ is the PostgreSQL draft service as well (tests/e2e/pg/draft.spec.ts).
   testMatch: [
     'list.spec.ts', 'object.spec.ts', 'nav.spec.ts', 'edit-seam.spec.ts', 'p2-list.spec.ts', 'p2-object.spec.ts', 'p2-edit.spec.ts',
     'p2-dynamic-page.spec.ts', 'p2-server.spec.ts', 'p3-microcharts.spec.ts', 'p5-totals.spec.ts', 'pg/**/*.spec.ts',

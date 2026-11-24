@@ -443,6 +443,25 @@ export class Writer<C> {
     await hooks.afterDelete?.({ ...ctx, entitySet: set.name, previous: current });
   }
 
+  /** Prepare: runs Activate inside a savepoint and rolls it back; validation errors become error messages. */
+  private async prepareChecks(trx: Kysely<any>, set: EntitySetInfo, current: Row, d: NonNullable<WriteOptions<C>['draft']>) { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const before = this.messages.length;
+    await sql`savepoint smart_kit_prepare`.execute(trx);
+    try {
+      await d.drafts.activate(trx, set, current, this.activeWrites(trx));
+    } catch (e) {
+      if (!(e instanceof ODataServerError) || e.status >= 500) {
+        await sql`rollback to savepoint smart_kit_prepare`.execute(trx);
+        throw e;
+      }
+      const details = e.details?.length ? e.details : [{ code: e.code, message: e.message, target: e.target }];
+      this.messages.push(...details.map((x) => ({ code: x.code, message: x.message, numericSeverity: 4 as const, ...(x.target ? { target: x.target } : {}) })));
+    }
+    await sql`rollback to savepoint smart_kit_prepare`.execute(trx);
+    // the success messages of the trial save are not Prepare's
+    this.messages.splice(before, this.messages.length - before, ...this.messages.slice(before).filter((m) => m.numericSeverity === 4));
+  }
+
   /** The active writes for draftActivate (same rules as requests). */
   private activeWrites(trx: Kysely<any>): ActiveWrites { // eslint-disable-line @typescript-eslint/no-explicit-any
     return {
@@ -471,8 +490,13 @@ export class Writer<C> {
           return { set, key: await d.drafts.edit(trx, d.user, set, current, parameters.PreserveChanges === true) };
         }
         if (current.IsActiveEntity !== false) throw badRequest('NotADraft', `${qualified} is called on a draft (IsActiveEntity=false).`);
-        if (draftAction === DRAFT_ACTIONS.prepare) return { set, key: this.keyOf(set, current) };
-        if (draftAction === DRAFT_ACTIONS.resume) return { set, key: await d.drafts.resume(trx, d.user, set, current) };
+        if (draftAction === DRAFT_ACTIONS.prepare) {
+          // RAP Prepare: the checks of saving (the hooks Activate runs) on the draft, rolled back; their errors are
+          // reported as messages (Prepare itself succeeds), and stop the following Activate there
+          if (set.draft?.root) await this.prepareChecks(trx, set, current, d);
+          return { set, key: this.keyOf(set, current) };
+        }
+        if (draftAction === DRAFT_ACTIONS.resume) return { set, key: await d.drafts.resume(trx, d.user, set, current, (s, k) => this.read(trx, s, k)) };
         if (draftAction === DRAFT_ACTIONS.discard) {
           await d.drafts.discard(trx, set, current);
           return { set, key: undefined };
@@ -487,6 +511,7 @@ export class Writer<C> {
       const inDraft = Boolean(set.draft && d && current.IsActiveEntity === false);
       const ctx = this.ctx(trx, inDraft);
       if (!inDraft) this.checkIfMatch(set, current);
+      if (!inDraft && set.draft && d) await d.drafts.checkNotLocked(trx, d.user, set, current);
       const changes = await handler({ ...ctx, entitySet: set.name, entity: current, parameters });
       if (changes instanceof ReturnedEntity) {
         const target = this.o.schema.entitySets[changes.entitySet];

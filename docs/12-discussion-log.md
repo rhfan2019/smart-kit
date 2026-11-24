@@ -1117,3 +1117,15 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 4. **客户端**：core 读 `Common.SideEffects`（`EntityTypeModel.sideEffects`），新增 `SideEffectsRuntime`；对象页在草稿会话里建运行时，表单字段提交的改动（不是逐键的 live 改动）若是源就立即写草稿再请求；子表单元格的 PATCH 之后请求，结果写回行（ETag 一并更新）、或刷新子表；子表新建、删除请求父的 SourceEntities。`kit/PendingChangesProvider` 增加 `sideEffects` 和 `useEditSideEffects`。草稿单元格不再采用 PATCH 响应里的其他值（改 D60，对齐 `$$patchWithoutSideEffects`）。
 5. **示例与测试**：测试服务（内存和 PostgreSQL）加了两条注解：行项目 OrderQuantity → NetAmount，订单 SourceEntities `_Item` → NetAmount、BudgetAmount。pg 服务 `PG_DRAFT=1` 时订单和行项目启用草稿（`rules.ts` 的 `draft()`），规则在草稿里算行净值、用 `e.change` 更新订单合计；`.claude/launch.json` 加了 `pg-draft`、`demo-pg`。测试：服务端 `draft.test.ts`（元数据、两种版本的读取、锁与乐观阶段、草稿里的计算、操作码、激活与总 ETag、新建、Discard）；core `side-effects.test.ts`；react `op-cell-edit.test.tsx` 加一条。浏览器里在 pg 草稿服务上验证：改项目数量后 PATCH，接着 GET 订单 `NetAmount,BudgetAmount` 和行 `NetAmount`，行净值和抬头净值随即更新，保存后写入正式表、草稿删除。
 6. **没做**：draftfieldchanges、Prepare 的校验、草稿超期清理、客户端调 Resume、事件驱动 SideEffects、SourceEntitiesInserted/Updated/Deleted；草稿里删除不跑钩子。web-app-template 要做的：把“过磅日总量”改成草稿（`draft` 选项和草稿表）、在 `beforeUpdate` 里按 `e.draft` 算干重（父合计用 `e.change`）、加 SideEffects 注解（湿重 → 干重；各井过磅 → 抬头合计）。
+
+## D62 采购订单示例启用草稿和 SideEffects；对照 RAP 和 UI5 官方资料补齐；证据链（2026-11-24）
+
+**用户**：修改采购订单示例，激活草稿，加入 side effects，做完整的测试；测试前阅读 SAP RAP 和 UI5 官方资料，兼顾所有特性；自己只能看到自己的草稿，读取要加上草稿表；抬头和项目都要有草稿表；出具官方资料阅读证据链和测试案例完整性证据链。
+
+1. **示例**：PostgreSQL 服务（apps/pg-server）同一进程提供 `/odata/purchasing/`（直接保存，原有 151 条 pg 测试不变）和 `/odata/purchasing-draft/`（仿 RAP 的草稿，`purchasing_draft.purchase_order_d`、`purchase_order_item_d` 两张草稿表和管理数据表）；示例在 `PURCHASING_URL` 指向 PostgreSQL 时，“采购订单（草稿）”页就用它（vite 代理加了 `/odata/purchasing-draft/`；`.claude/launch.json` 的 `pg`、`demo-pg`）。原 `PG_DRAFT` 开关去掉。E2E 模式加 `POST /test/expire-locks`（让锁过期，测乐观阶段）。
+2. **读资料**：两个子代理分别读了 help.sap.com 的 RAP 开发指南和 ABAP 关键字文档（经 help.sap.com 自己的内容接口）、SAPUI5 文档（ui5.sap.com 主题页和 SAP-docs/sapui5 镜像）、Fiori 设计指南 v1-154；我读了 FE 1.154 源码 `editFlow/draft.ts`（Edit 的 409 处理、deleteDraft、Resume）。逐项对照写在 `docs/36` 第 2 节，每项写明资料、落实和测试。
+3. **按资料改的**（详见 ADR-035 补充）：Edit 的 PreserveChanges 语义；Prepare 试运行报告；Resume 的总 ETag；被锁对象上的动作；新建同键时丢弃他人乐观阶段的草稿；草稿寿命 28 天；客户端的 DiscardAction、ResumeAction、409 接手和确认对话框（FE 文本缩短后不含“对象”，项目规则 S22）；SideEffects 的空目标、只有 TriggerAction、SourceEntitiesInserted/Updated/Deleted。
+4. **可见性**：读取草稿实体集 = 正式表 ∪ 本人草稿（`created_by` = 当前用户），列表、按键、`$count`、`$expand`、`$apply` 共用；从草稿外的实体导航进来只看正式数据。测试 DR-09（两个用户对照）、DR-10（编辑状态六个取值，用客户端 `editStateFilter` 生成的过滤字符串打服务端）、E2E-DR-01。
+5. **测试**：服务端 DR-01～DR-18（PostgreSQL）；core `side-effects.test.ts`（7）、`draft-edit.test.ts`（6）；浏览器 E2E-DR-01～06（`tests/e2e/pg/draft.spec.ts`，截图 `docs/36-evidence`）；回归：pg 配置下 p2-edit、p2-server，内存服务下 p2-draft、p2-edit。过程中发现并修复：内存测试服务允许他人按键读草稿，409 时须只接手 `DraftIsCreatedByMe` 不为 false 的草稿。P2-GEN-05 改为按服务取动作名（CAP 名与 RAP 名）。
+6. **体积**：共享文本包增加了草稿文本，i18n、IllustratedMessage、Chart、FilterBar、ListReport 各 +1 KB（原因写在 `check-size.mjs`）。
+7. **没做**（`docs/36` 第 4 节）：draftfieldchanges、晚编号、activate optimized、全局 SideEffects（Enter）、messages / permissions 目标、事件驱动 SideEffects、412 严格处理、未改动草稿直接丢弃。

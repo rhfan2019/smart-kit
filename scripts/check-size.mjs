@@ -24,7 +24,9 @@ const ENTRY_BUDGETS = {
   // context, i18n, table, templates +1 to +2: the texts and the code of relative dates and the FCL separator (S6, S23)
   // context, i18n 13 → 14, 8 → 10: the texts of stage 6 (p13n panels, QuickView, mass edit, New Object dialog, chart personalization)
   // context 14 → 15 (0.5.0, D51): the grid's screen reader texts
-  context: 15, i18n: 10, theme: 2, util: 12, // util 1 → 11 with the helpers from /controls (stage 1, ADR-033: messageTypeOf, toDates, viewSettingsFilterString …)
+  // i18n, m/IllustratedMessage, macros/Chart, macros/FilterBar, templates/ListReport +1 (D62): they carry the shared text
+  // bundle, which grew by the draft texts (another user's unsaved changes)
+  context: 15, i18n: 11, theme: 2, util: 12, // util 1 → 11 with the helpers from /controls (stage 1, ADR-033: messageTypeOf, toDates, viewSettingsFilterString …)
   // stage 2 (D38): the block subpaths are gone, the blocks are measured as modules below
 };
 
@@ -36,7 +38,7 @@ const ENTRY_BUDGETS = {
 // 14 → 16 (stage 6): the shared texts grew with the stage 6 controls (p13n panels, QuickView, mass edit)
 const MODULE_DEFAULT = 16;
 const MODULE_BUDGETS = {
-  'm/DynamicDateRange': 21, 'm/IllustratedMessage': 16, 'm/plugins/UploadSetwithTable': 25,
+  'm/DynamicDateRange': 21, 'm/IllustratedMessage': 17, 'm/plugins/UploadSetwithTable': 25,
   // stage 2 (D38): the building blocks; Table / TreeTable are the former /table entry (40 KB) plus the sap.fe.macros.Table API
   // (66 KB for Table / TreeTable, 19 / 20 KB for Field / Form after stage 4: FE column types, inline action columns, value display)
   // (FilterBar 30, ConditionInput / ValueHelpDialog 21 KB after stage 4: FE semantic date operators, value help descriptions and qualified lists)
@@ -51,7 +53,7 @@ const MODULE_BUDGETS = {
   // 100 → 102 (D54, D55): the toolbar's end buttons in "More" on narrow tables, the pending sub-table writes
   // +1 KB (web-app-template 2026-11-23): noDataText, key texts of transient rows, qualified sub-table presentation, calendar locale
   // 103 → 104 (D60): editable cells in edit mode and inline creation as a table row (the old creation form is gone)
-  'v4/fe/macros/Table': 104, 'v4/fe/macros/TreeTable': 104, 'v4/fe/macros/Chart': 48, 'v4/fe/macros/FilterBar': 32,
+  'v4/fe/macros/Table': 104, 'v4/fe/macros/TreeTable': 104, 'v4/fe/macros/Chart': 49, 'v4/fe/macros/FilterBar': 33,
   'kit/ConditionInput': 24, 'kit/ValueHelpDialog': 23,
   // stage 7 (D48): Chart's action groups (split button, AI marker); Timeline grew with the shared texts
   'suite/ui/commons/Timeline': 17,
@@ -60,7 +62,7 @@ const MODULE_BUDGETS = {
   // automatic sub-table type and the pending sub-table writes); ListReport 140 → 142 (D56: column widths by content,
   // sap.m.table.Util.calcColumnWidth); both +1 (D60: the table's editable cells); ObjectPage 134 → 136 (D61: the
   // Common.SideEffects runtime of a draft, from core)
-  'v4/fe/templates/ListReport': 143, 'v4/fe/templates/ObjectPage': 136,
+  'v4/fe/templates/ListReport': 144, 'v4/fe/templates/ObjectPage': 136,
 };
 
 /** Budgets for what an application ships when it imports only this (React and React DOM excluded). */

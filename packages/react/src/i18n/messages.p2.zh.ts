@@ -49,6 +49,7 @@ export const p2zh: { [K in keyof typeof p2en]: string } = {
   'edit.save': '保存',
   'edit.cancel': '取消',
   'edit.discardDraft': '放弃草稿',
+  'edit.unsavedChangesByUser': '{user} 有未保存的更改。开始编辑后，这些更改将丢失。',
   'edit.discardQuestion': '放弃所有修改？',
   'edit.keepEditing': '继续编辑',
   'edit.saved': '修改已保存。',

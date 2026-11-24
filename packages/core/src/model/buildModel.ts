@@ -203,6 +203,7 @@ export function fromConverted(c: ConvertedMetadata, diagnostics: string[] = []):
       preparationAction: name(rec.PreparationAction),
       discardAction: name(rec.DiscardAction),
       newAction: name(rec.NewAction),
+      resumeAction: name(rec.ResumeAction),
     };
     entitySets[es.name]!.draft = draft;
   }
@@ -309,6 +310,7 @@ function buildSideEffects(et: Any): SideEffectsModel[] {
       ...(qualifier ? { qualifier } : {}),
       sourceProperties: paths((r as Any).SourceProperties),
       sourceEntities: paths((r as Any).SourceEntities),
+      ...Object.fromEntries((['Inserted', 'Updated', 'Deleted'] as const).map((k) => [`sourceEntities${k}`, paths((r as Any)[`SourceEntities${k}`])]).filter(([, v]) => (v as string[]).length)),
       targetProperties: paths((r as Any).TargetProperties),
       targetEntities: paths((r as Any).TargetEntities),
       ...(triggerAction ? { triggerAction } : {}),

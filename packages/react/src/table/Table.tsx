@@ -1470,8 +1470,8 @@ function TableCore(p: CoreSettings) {
   }, [sideEffects, rowPrefix]);
   const refreshRef = useRef<() => void>(() => undefined);
   /** Entities of the sub-table were created or deleted in the draft (FE requestSideEffectsForNavigationProperty). */
-  const navigationChanged = () => {
-    if (sideEffects && parent) void sideEffects.runtime.navigationChanged(sideEffects.context, parent.navigation);
+  const navigationChanged = (operation: 'insert' | 'delete') => {
+    if (sideEffects && parent) void sideEffects.runtime.navigationChanged(sideEffects.context, parent.navigation, operation);
   };
   const cellEditable = (c: ColumnItem) => editableCells && !c.render && isEditableColumnField(c.field);
   const changeRef = useRef(changeCell);
@@ -1866,7 +1866,7 @@ function TableCore(p: CoreSettings) {
     messages?.add([...ms, { id: `created-${Date.now()}`, type: 'success', message: typedText(t, 'create.done', ui.headerInfo.typeName), source: 'server' }]);
     setCreating(false);
     ctx.refresh();
-    navigationChanged();
+    navigationChanged('insert');
     if (p.onCreated) p.onCreated(path, row);
     else if (!parent && navigation?.hasObjectPage?.(info.entitySet, service.name)) navigation.toObject(path, service.name);
   };
@@ -1953,7 +1953,7 @@ function TableCore(p: CoreSettings) {
     setSelected([]);
     apiRef.current?.deselectAll();
     ctx.refresh();
-    if (done) navigationChanged();
+    if (done) navigationChanged('delete');
   };
   const sectionRef = useRef<HTMLElement>(null);
   /**
@@ -1972,7 +1972,7 @@ function TableCore(p: CoreSettings) {
       if (r.messages?.length) messages?.add(r.messages);
       ctx.refresh();
       setFocusKey(keyPredicate(type, r.row));
-      navigationChanged();
+      navigationChanged('insert');
     } catch (e) {
       messages?.add(messagesFromError(e));
     }

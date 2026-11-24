@@ -1,6 +1,6 @@
 /** Phase 2 · Object page editing (docs/13 §7): direct save on /odata/purchasing/, draft on /odata/purchasing-draft/. */
 import { expect, test, type Page } from '@playwright/test';
-import { evidence, MOCK, open, orderPath, PURCHASING, resetServer } from './helpers';
+import { evidence, MOCK, ON_PG, open, orderPath, PURCHASING, resetServer } from './helpers';
 
 test.beforeEach(async ({ page }) => resetServer(page));
 
@@ -248,7 +248,9 @@ test('P2-GEN-05 the edit strategy follows the model: PATCH on the direct-save se
   await input(page, 'Description').fill('draft');
   await page.locator('[data-sk-save]').click();
   await expect(page.locator('[data-sk-action="Edit"]')).toBeVisible();
-  expect(calls[0]).toBe("POST purchasing-draft/PurchaseOrders(PurchaseOrder='4500000003',IsActiveEntity=true)/Purchasing.draftEdit");
+  // the action names come from Common.DraftRoot: CAP's on the test service, RAP's on the PostgreSQL service (D62)
+  const [edit, activate] = ON_PG ? ['Edit', 'Activate'] : ['draftEdit', 'draftActivate'];
+  expect(calls[0]).toBe(`POST purchasing-draft/PurchaseOrders(PurchaseOrder='4500000003',IsActiveEntity=true)/Purchasing.${edit}`);
   expect(calls).toContain("PATCH purchasing-draft/PurchaseOrders(PurchaseOrder='4500000003',IsActiveEntity=false)");
-  expect(calls[calls.length - 1]).toBe("POST purchasing-draft/PurchaseOrders(PurchaseOrder='4500000003',IsActiveEntity=false)/Purchasing.draftActivate");
+  expect(calls[calls.length - 1]).toBe(`POST purchasing-draft/PurchaseOrders(PurchaseOrder='4500000003',IsActiveEntity=false)/Purchasing.${activate}`);
 });

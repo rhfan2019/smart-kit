@@ -3,6 +3,7 @@
  * See docs/05-data-provider.md §6.
  */
 import { RolledBackError, writeAll } from '../data/batch';
+import { ODataError } from '../data/errors';
 import type { BatchOperation, DataProvider } from '../data/provider';
 import type { Message } from '../data/messages';
 import type { MetaModel } from '../model/types';
@@ -34,10 +35,25 @@ export interface EditSession {
   cancel(): Promise<void>;
 }
 
+/**
+ * Edit of a draft root refused because another user's draft has unsaved changes (its lock expired; FE
+ * `createDraftFromActiveDocument`, text C_DRAFT_OBJECT_PAGE_DRAFT_UNSAVED_CHANGES): after the user confirms, `begin`
+ * again with `preserveChanges: false` discards that draft.
+ */
+export class DraftUnsavedChangesError extends Error {
+  constructor(readonly user: string, override readonly cause?: unknown) {
+    super(`${user} has unsaved changes of this object.`);
+    this.name = 'DraftUnsavedChangesError';
+  }
+}
+
 export interface EditStrategy {
   readonly kind: 'direct' | 'draft' | (string & {});
-  /** Starts editing an existing entity; `current` is its last read state. */
-  begin(path: EntityPath, current: Row): Promise<EditSession>;
+  /**
+   * Starts editing an existing entity; `current` is its last read state. Drafts: `preserveChanges` (default true) is
+   * the EditAction's PreserveChanges; false overwrites another user's unsaved changes (DraftUnsavedChangesError).
+   */
+  begin(path: EntityPath, current: Row, o?: { preserveChanges?: boolean }): Promise<EditSession>;
   /** Starts creating a new entity in an entity set or a collection navigation. */
   create(target: QuerySource, initial?: Row): Promise<EditSession>;
 }
@@ -190,21 +206,44 @@ export class DraftEditStrategy implements EditStrategy {
       },
       async cancel() {
         await flushing?.catch(() => undefined);
-        await p.remove(draftPath);
+        // FE draft.deleteDraft: the DiscardAction when the draft root has one, else DELETE of the draft
+        if (draft.discardAction && draft.root) await p.invoke(draft.discardAction, { path: draftPath });
+        else await p.remove(draftPath);
         changed.clear();
         pending.clear();
       },
     };
   }
 
-  async begin(path: EntityPath, current: Row): Promise<EditSession> {
+  async begin(path: EntityPath, current: Row, o: { preserveChanges?: boolean } = {}): Promise<EditSession> {
     const p = requireWrite(this.provider);
     const draft = this.draftOf(path);
-    if (isDraftRow(current)) return this.session(path, current, false);
+    if (isDraftRow(current)) {
+      // FE ObjectPage: a draft of an existing object opened directly takes the lock again (ResumeAction, RAP Resume)
+      if (draft.resumeAction && (current.HasActiveEntity === true || current.HasActiveEntity === 'true')) await p.invoke(draft.resumeAction, { path });
+      return this.session(path, current, false);
+    }
     if (!draft.editAction) throw new Error('The draft root has no EditAction');
-    const r = await p.invoke(draft.editAction, { path: siblingPath(this.model, path, true), parameters: { PreserveChanges: true } });
-    const row = r.row ?? {};
-    return this.session(siblingPath(this.model, path, false), row, false);
+    const activePath = siblingPath(this.model, path, true);
+    const draftPath = siblingPath(this.model, path, false);
+    try {
+      const r = await p.invoke(draft.editAction, { path: activePath, parameters: { PreserveChanges: o.preserveChanges ?? true } });
+      return this.session(draftPath, r.row ?? {}, false);
+    } catch (e) {
+      // FE createDraftFromActiveDocument: on 409 / 423 the user's own draft is edited if there is one; another
+      // user's draft is locked (the service's error) or has unsaved changes (ask, then Edit without PreserveChanges)
+      if (!(e instanceof ODataError) || (e.status !== 409 && e.status !== 423)) throw e;
+      // only a draft the user created (a service may let others read a draft by its key)
+      const own = await this.provider.read(draftPath, { select: [], expand: [{ navigation: 'DraftAdministrativeData', select: ['DraftIsCreatedByMe'], expand: [] }] }).catch(() => undefined);
+      if (own && (own.DraftAdministrativeData as Row | null | undefined)?.DraftIsCreatedByMe !== false) {
+        const { DraftAdministrativeData: _admin, ...row } = own;
+        return this.session(draftPath, row, false);
+      }
+      const admin = (await this.provider.read(activePath, { select: [], expand: [{ navigation: 'DraftAdministrativeData', select: ['InProcessByUser', 'CreatedByUser', 'CreatedByUserDescription'], expand: [] }] }).catch(() => undefined))
+        ?.DraftAdministrativeData as Row | undefined;
+      if (admin && !admin.InProcessByUser) throw new DraftUnsavedChangesError(String(admin.CreatedByUserDescription || admin.CreatedByUser || ''), e);
+      throw e;
+    }
   }
 
   async create(target: QuerySource, initial: Row = {}): Promise<EditSession> {

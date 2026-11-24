@@ -10,7 +10,7 @@
 //   database smart_kit_purchasing, schema purchasing, the tables of sql/schema.sql
 //   schema purchasing_seed: a copy of the changeable tables and purchasing_seed.reset(), which restores them
 //     (the end-to-end tests call it through POST /test/reset of the server when E2E=1) and discards all drafts
-//   schema purchasing_draft: the draft tables of the service's draft option (draftTablesSql(); PG_DRAFT=1)
+//   schema purchasing_draft: the draft tables of the service's draft option (draftTablesSql(); /odata/purchasing-draft/)
 //
 // Environment:
 //   SMART_KIT_PG_ADMIN_URL  a role that may create roles and databases (default postgresql://localhost:5432/postgres,

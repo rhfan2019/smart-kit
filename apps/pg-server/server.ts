@@ -1,12 +1,14 @@
-// The purchasing service on PostgreSQL, served by @rhfan2019/smart-kit-server:
-//   http://localhost:4402/odata/purchasing/
-// Reads, direct save (PATCH with ETag, POST, DELETE), saved views (Variants) and the bound actions approve / reject /
-// close; the business rules are in rules.ts. PG_DRAFT=1: purchase orders and their items are draft-enabled (the
-// server's draft option after SAP RAP, D61; the user is "me", or the header X-Smart-Kit-User).
+// The purchasing service on PostgreSQL, served by @rhfan2019/smart-kit-server, on the same tables twice:
+//   http://localhost:4402/odata/purchasing/        direct save (PATCH with ETag, POST, DELETE)
+//   http://localhost:4402/odata/purchasing-draft/  drafts after SAP RAP (D61, D62, ADR-035): purchase orders and their
+//                                                  items have draft tables (schema purchasing_draft); Common.SideEffects
+// Both have the saved views (Variants) and the bound actions approve / reject / close; the business rules are in
+// rules.ts. The user of a request is "me", or the header X-Smart-Kit-User (drafts belong to their user).
 // Prerequisite: `npm run pg:setup` (database) — `npm run pg:generate` only after a schema change.
 //
 // Environment: PG_SERVER_PORT (default 4402), SMART_KIT_DATABASE_URL (default: the app role on localhost),
-// E2E=1: POST /test/reset restores the data (only when something was written since the last reset).
+// E2E=1: POST /test/reset restores the data (only when something was written since the last reset) and discards all
+// drafts; POST /test/expire-locks lets every draft lock expire.
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -17,15 +19,14 @@ const root = import.meta.dirname;
 const PORT = Number(process.env.PG_SERVER_PORT ?? 4402);
 const DATABASE_URL = process.env.SMART_KIT_DATABASE_URL ?? 'postgresql://smart_kit_app@localhost:5432/smart_kit_purchasing';
 const E2E = process.env.E2E === '1';
-const DRAFT = process.env.PG_DRAFT === '1';
 const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
 const labels = (lang: string) => JSON.parse(read(`../mock/Csdl/labels.${lang}.json`)) as Record<string, string>;
 
 const { db, pool } = createPostgresDb({ connectionString: DATABASE_URL });
-const service = createODataService<{ user: string }>({
+const serviceAt = (basePath: string, withDraft: boolean) => createODataService<{ user: string }>({
   context: (r) => ({ user: r.headers.get('x-smart-kit-user') ?? 'me' }),
-  ...(DRAFT ? { draft: draft<{ user: string }>((c) => c.user) } : {}),
-  basePath: '/odata/purchasing/',
+  ...(withDraft ? { draft: draft<{ user: string }>((c) => c.user) } : {}),
+  basePath,
   metadata: {
     csdl: read('generated/purchasing.csdl.xml'),
     annotations: [read('annotations/purchasing.annotations.xml')],
@@ -49,11 +50,13 @@ const service = createODataService<{ user: string }>({
   scope: (entitySet) => (entitySet === 'PurchaseOrders' && process.env.PG_SCOPE_COMPANY ? `CompanyCode eq '${process.env.PG_SCOPE_COMPANY.replace(/'/g, "''")}'` : undefined),
   onError: (e, req) => console.error('[pg-server]', req.method, req.url, e),
 });
+const direct = serviceAt('/odata/purchasing/', false);
+const drafts = serviceAt('/odata/purchasing-draft/', true);
 
 // E2E: remember whether anything was written, so that a reset only costs time when it is needed.
 let dirty = false;
 const odata = toNodeListener(async (r) => {
-  const res = await service.handle(r);
+  const res = await (new URL(r.url).pathname.startsWith('/odata/purchasing-draft/') ? drafts : direct).handle(r);
   if (r.method !== 'GET' && r.method !== 'HEAD' && res.status < 300) dirty = true;
   return res;
 });
@@ -69,6 +72,14 @@ const server = createServer((req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS', 'Access-Control-Allow-Headers': req.headers['access-control-request-headers'] ?? '*' });
     return res.end();
+  }
+  // E2E: every draft lock has expired (RAP: the optimistic phase after the lock timeout), without waiting 15 minutes
+  if (req.url === '/test/expire-locks' && req.method === 'POST' && E2E) {
+    dirty = true;
+    pool.query("update purchasing_draft.draft_admin set in_process_since = now() - interval '1 day'")
+      .then((r) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ expired: r.rowCount })); })
+      .catch((e: Error) => { res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: e.message })); });
+    return;
   }
   if (req.url === '/test/reset' && req.method === 'POST' && E2E) {
     const was = dirty;
@@ -87,7 +98,7 @@ const server = createServer((req, res) => {
   }
   if (req.url === '/' || req.url === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ services: ['/odata/purchasing/'], database: DATABASE_URL.replace(/:[^:@/]*@/, ':***@') }));
+    return res.end(JSON.stringify({ services: ['/odata/purchasing/', '/odata/purchasing-draft/'], database: DATABASE_URL.replace(/:[^:@/]*@/, ':***@') }));
   }
   void odata(req, res);
 });
@@ -99,7 +110,7 @@ server.on('error', (e: NodeJS.ErrnoException) => {
 // Check the database before accepting requests: a clear message instead of 500s.
 pool
   .query('select count(*) from purchasing.purchase_order')
-  .then(() => server.listen(PORT, '127.0.0.1', () => console.log(`[pg-server] http://localhost:${PORT}/odata/purchasing/  (PostgreSQL ${DATABASE_URL.replace(/:[^:@/]*@/, ':***@')})`)))
+  .then(() => server.listen(PORT, '127.0.0.1', () => console.log(`[pg-server] http://localhost:${PORT}/odata/purchasing/ and /odata/purchasing-draft/  (PostgreSQL ${DATABASE_URL.replace(/:[^:@/]*@/, ':***@')})`)))
   .catch((e: Error) => {
     console.error(`[pg-server] Cannot read the database (${e.message}). Run "npm run setup -w pg-server" first.`);
     process.exit(1);

@@ -46,6 +46,7 @@ export const p2en = {
   'edit.save': 'Save',
   'edit.cancel': 'Cancel',
   'edit.discardDraft': 'Discard Draft',
+  'edit.unsavedChangesByUser': '{user} has unsaved changes. If you start editing, they will be lost.',
   'edit.discardQuestion': 'Discard all changes?',
   'edit.keepEditing': 'Keep Editing',
   'edit.saved': 'Your changes have been saved.',

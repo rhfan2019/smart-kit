@@ -73,7 +73,8 @@ export function sideEffectsOfField(model: MetaModel, ctx: SideEffectsContext, pr
   const out: Applicable[] = [];
   for (const type of Object.values(model.entityTypes)) {
     for (const se of type.sideEffects ?? []) {
-      const entitySource = se.sourceEntities.some((n) => navigationTarget(model, type.fullName, n) === ctx.typeName);
+      // a changed property of an entity of a source navigation (SourceEntities or SourceEntitiesUpdated)
+      const entitySource = [...se.sourceEntities, ...(se.sourceEntitiesUpdated ?? [])].some((n) => navigationTarget(model, type.fullName, n) === ctx.typeName);
       const propertySource = se.sourceProperties.some((p) => {
         const t = sourceTarget(model, type.fullName, p);
         return t.typeName === ctx.typeName && t.property === property;
@@ -87,12 +88,17 @@ export function sideEffectsOfField(model: MetaModel, ctx: SideEffectsContext, pr
   return out;
 }
 
-/** The SideEffects of `ctx`'s type started by created or deleted entities of a collection navigation. */
-export function sideEffectsOfNavigation(model: MetaModel, ctx: SideEffectsContext, navigation: string): SideEffectsModel[] {
+/**
+ * The SideEffects of `ctx`'s type started by created or deleted entities of a collection navigation: SourceEntities,
+ * SourceEntitiesInserted / SourceEntitiesDeleted for the operation, or the only source property below it.
+ */
+export function sideEffectsOfNavigation(model: MetaModel, ctx: SideEffectsContext, navigation: string, operation?: 'insert' | 'delete'): SideEffectsModel[] {
   const prefix = `${navigation}/`;
   return (model.entityTypes[ctx.typeName]?.sideEffects ?? []).filter(
     (se) =>
       se.sourceEntities.includes(navigation) ||
+      (operation === 'insert' && Boolean(se.sourceEntitiesInserted?.includes(navigation))) ||
+      (operation === 'delete' && Boolean(se.sourceEntitiesDeleted?.includes(navigation))) ||
       (se.sourceProperties.length === 1 && se.sourceProperties.some((p) => p.startsWith(prefix) && !p.slice(prefix.length).includes('/'))),
   );
 }
@@ -180,8 +186,8 @@ export class SideEffectsRuntime {
   }
 
   /** Entities of a collection navigation were created or deleted below `ctx`. */
-  async navigationChanged(ctx: SideEffectsContext, navigation: string): Promise<void> {
-    const list = sideEffectsOfNavigation(this.model, ctx, navigation);
+  async navigationChanged(ctx: SideEffectsContext, navigation: string, operation?: 'insert' | 'delete'): Promise<void> {
+    const list = sideEffectsOfNavigation(this.model, ctx, navigation, operation);
     if (list.length) await this.request(list, ctx);
   }
 
@@ -220,6 +226,8 @@ export class SideEffectsRuntime {
         else properties.add(p);
       }
       for (const e of se.targetEntities) navigationTarget(e);
+      // FE: no targets refresh the whole entity; a TriggerAction without targets is only invoked
+      if (!se.targetProperties.length && !se.targetEntities.length && !se.triggerAction) whole = true;
     }
     try {
       for (const action of new Set(list.map((se) => se.triggerAction).filter((a): a is string => Boolean(a)))) await this.provider.invoke?.(action, { path: ctx.path });
