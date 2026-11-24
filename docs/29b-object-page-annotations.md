@@ -40,7 +40,7 @@
 - **删除**：对象页在显示态、子对象页在编辑态；`UI.DeleteHidden`（常量或路径）为 true 时没有；`DeleteRestrictions/Deletable` 为路径时按对象置灰；草稿被其他用户处理（`InProcessByUser`）时置灰（P2，已改）。
 - **页脚**（`getFooterDefaultActions`）：重要的确定性动作、保存、子对象页的应用（smart-kit 无，P3）、其余确定性动作、取消（`Placement.End`）。确定性动作在显示态也显示、不可用时置灰；保存和取消只在编辑态（P1，已改）。
 - **草稿切换**（`DraftToggle`）：编辑草稿时页头有"草稿"菜单（"草稿" / "保存的版本"），在已保存版本上（用户自己有草稿）显示"保存的版本"；新建时没有。smart-kit 新增（P2，已改；切到保存的版本时草稿保留，用"草稿"或"编辑"回到草稿）。
-- `Common.SideEffects`：smart-kit 未做（P2，长期；需要按 SideEffects 的目标在保存草稿字段后重读，属于编辑会话，登记在 `29c`）。
+- `Common.SideEffects`：D61 起草稿编辑时按 FE 请求（字段改动、字段组、子表新建删除、TriggerAction、目标重读）；直接保存不请求（见 `29c`）。
 - 协作草稿（`DraftRoot/ShareAction`）：未做（P3，测试服务没有）。
 
 ## 5. 字段（表单、编辑态）

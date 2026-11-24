@@ -58,8 +58,9 @@ const MODULE_BUDGETS = {
   // stage 6 (D47): ListReport adds the New Object dialog, combined views, Control variant management; ObjectPage the
   // FE header action order, the stage 6 object page settings and Field's growth; ObjectPage 130 → 132 (D54, D55: the
   // automatic sub-table type and the pending sub-table writes); ListReport 140 → 142 (D56: column widths by content,
-  // sap.m.table.Util.calcColumnWidth); both +1 (D60: the table's editable cells)
-  'v4/fe/templates/ListReport': 143, 'v4/fe/templates/ObjectPage': 134,
+  // sap.m.table.Util.calcColumnWidth); both +1 (D60: the table's editable cells); ObjectPage 134 → 136 (D61: the
+  // Common.SideEffects runtime of a draft, from core)
+  'v4/fe/templates/ListReport': 143, 'v4/fe/templates/ObjectPage': 136,
 };
 
 /** Budgets for what an application ships when it imports only this (React and React DOM excluded). */
@@ -165,7 +166,7 @@ for (const s of SCENARIOS) report(s.name, await bundle(s.code, reactOnly), s.bud
 // code or dependencies may reach a browser bundle: core, the React package and the built demo app are scanned.
 console.log('\nNode-only packages (ADR-027):');
 const gz = (dir) => readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith('.js')).reduce((n, f) => n + gzipSync(readFileSync(join(dir, String(f)))).length, 0) / 1024;
-report('@rhfan2019/smart-kit-server (own code)', gz(SERVER_DIST), 36); // 30 → 34 (0.5.0, ADR-034): $batch, unmanaged save, unit of work; 34 → 36 (D58): TopLevels of tree tables, returnEntity
+report('@rhfan2019/smart-kit-server (own code)', gz(SERVER_DIST), 46); // 30 → 34 (0.5.0, ADR-034): $batch, unmanaged save, unit of work; 34 → 36 (D58): TopLevels of tree tables, returnEntity; 36 → 46 (D61, ADR-035): drafts after RAP ($metadata, draft tables, locks, activation)
 report('@rhfan2019/smart-kit-cli (own code)', gz(CLI_DIST), 12);
 const SERVER_ONLY = /\bfrom\s*["'](?:@rhfan2019\/smart-kit-(?:server|cli)|kysely|chevrotain|pg|pg-pool|pg-protocol|node:[a-z_/]+)["']|\bclass\s+\w*SqlBuilder\b|createODataService|PostgresDialect/;
 for (const [label, dir] of [['@rhfan2019/smart-kit-core dist', CORE_DIST], ['@rhfan2019/smart-kit dist', REACT_DIST], ['apps/demo build', DEMO_DIST]]) {

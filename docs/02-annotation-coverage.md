@@ -264,7 +264,7 @@ FE 单元格显示方式的判定顺序在 `FieldStructureHelper` 的 `setUpDisp
 | `Core.Description` | `29c` 未单列 | 字段说明，作为提示（原说法，阶段 6 没改） | 部分一致 | 待排 | ANN-50 | 一期 |
 | `UI.ConnectedFields`（表单）、`UI.Note` | ConnectedFields 一行；Note 子区块 | ConnectedFields 一致（阶段 4）；`UI.Note` 没做（P3） | 部分一致 | 待排（Note） | — | — |
 | `UI.Badge` | `29c` 未单列 | 不做 | 未实现 | 待排 | — | — |
-| `Common.SideEffects`（对象页编辑） | 字段改后按目标重读、触发动作（`core/services/SideEffectsServiceFactory`） | 不读；保存后整页重新读取（编辑会话要按 SideEffects 分组 PATCH 后重读目标，测试服务也没有） | 未实现 | 长期 | — | — |
+| `Common.SideEffects`（对象页编辑） | 字段改后按目标重读、触发动作（`core/services/SideEffectsServiceFactory`） | **D61**：草稿编辑时按 FE 读并请求：唯一源属性或源实体立即、多个源属性在离开字段组时；上下文沿父级找注解所在类型；子表新建、删除按 SourceEntities；先 TriggerAction 再 `$select` 目标属性，导航目标刷新子表；草稿单元格 PATCH 响应只取 ETag（`$$patchWithoutSideEffects`）。直接保存不请求（服务端没有未保存状态）。未做：事件驱动（WebSocket）、SourceEntitiesInserted/Updated/Deleted、控件 SideEffects | 已实现（草稿） | — | — | — |
 
 ## 6. 其他
 

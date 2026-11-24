@@ -10,7 +10,7 @@ import { ChevronDown } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   capabilitiesFor, resolvePath, childPathOf, ConcurrencyError, DERIVED_GENERAL_SECTION, entityPathOf, hiddenPaths, isDraftRow, isHiddenFor, messagesFromError, resolveEntityPath,
-  siblingPath, targetEntitySet, type ActionModel, type EditSession, type FieldModel, type FormGroupModel, type HeaderFacetModel, type Message, type Row,
+  SideEffectsRuntime, siblingPath, targetEntitySet, type ActionModel, type EditSession, type FieldModel, type FormGroupModel, type HeaderFacetModel, type Message, type Row,
   type SectionModel, type SubSectionModel,
 } from '@rhfan2019/smart-kit-core';
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
@@ -39,7 +39,7 @@ import Field from '../v4/fe/macros/Field';
 import Form from '../v4/fe/macros/Form';
 import useActionRunner, { type ActionResult } from '../kit/useActionRunner';
 import useEditStrategy from '../kit/useEditStrategy';
-import PendingChangesProvider from '../kit/PendingChangesProvider';
+import PendingChangesProvider, { type EditSideEffects } from '../kit/PendingChangesProvider';
 import MessageProvider from '../kit/MessageProvider';
 import useMessages from '../kit/useMessages';
 import type {
@@ -441,14 +441,53 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
   );
   const headerFields = useMemo(() => headerGroups.flatMap((g) => g.fields), [headerGroups]);
 
+  // Common.SideEffects of a draft (D61, FE SideEffects controller extension): the page's committed field changes, and the
+  // sub-tables' changes, creations and deletions (through the provider), read the targets again once the change is
+  // in the draft. Direct save keeps its changes on the client (D55): nothing on the server to read.
+  const sideEffects = useMemo<EditSideEffects | undefined>(
+    () => (session?.draft && session.path ? { runtime: new SideEffectsRuntime(model, service.dataProvider), model, context: { typeName, path: session.path } } : undefined),
+    [session, model, service.dataProvider, typeName],
+  );
+  const objRef = useRef(obj);
+  objRef.current = obj;
+  useEffect(() => {
+    if (!sideEffects || !session) return;
+    const off = sideEffects.runtime.subscribe({
+      entity: (path, v) => {
+        if (path !== session.path) return;
+        const own = Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith('@')));
+        Object.assign(session.values, own);
+        setValues((x) => ({ ...x, ...own }));
+        objRef.current.merge(v);
+      },
+      refresh: (path) => {
+        if (path === session.path) objRef.current.refresh();
+      },
+      error: (e) => messages.add(messagesFromError(e)),
+    });
+    return () => {
+      off();
+      sideEffects.runtime.clear();
+    };
+  }, [sideEffects, session, messages]);
+
   const flushTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const change = useCallback((path: string, value: unknown) => {
+  const change = useCallback((path: string, value: unknown, live = false) => {
     if (!session) {
       setValues((v) => ({ ...v, [path]: value }));
       return;
     }
     session.set(path, value);
     setValues({ ...session.values });
+    if (session.draft && sideEffects && !live && sideEffects.runtime.isSource(sideEffects.context, path)) {
+      // a source of SideEffects: the change goes to the draft now (FE: the $auto group), then the targets are read
+      clearTimeout(flushTimer.current);
+      setDraftStatus('saving');
+      const sent = session.flush().then((r) => { setDraftStatus('saved'); messages.add(r.messages); });
+      sent.catch((e) => { setDraftStatus(null); messages.add(messagesFromError(e)); });
+      void sideEffects.runtime.fieldChanged(sideEffects.context, path, sent);
+      return;
+    }
     if (session.draft) {
       // Background save of the draft (OP Unsaved Changes; docs/12 U-8).
       clearTimeout(flushTimer.current);
@@ -457,7 +496,7 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
         session.flush().then((r) => { setDraftStatus('saved'); messages.add(r.messages); }).catch((e) => { setDraftStatus(null); messages.add(messagesFromError(e)); });
       }, 600);
     }
-  }, [session, messages]);
+  }, [session, messages, sideEffects]);
 
   const errors = fieldErrors(messages.messages);
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['smart-kit'] });
@@ -496,6 +535,8 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
     setBusy(true);
     try {
       clearTimeout(flushTimer.current);
+      // FE handlePageChangeContext: the deferred SideEffects of the page run before saving
+      await sideEffects?.runtime.settle();
       let r: { path: string; messages: Message[] };
       if (session) r = await session.save();
       else {
@@ -822,7 +863,7 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
         isTable: s.template ? false : base?.isTable,
       };
     };
-    const form = (groups: FormGroupModel[]) => <Form typeName={typeName} service={p.service} row={data} metaPath={groups} readOnly={!editing} values={formValues} onChange={(e) => change(e.path, e.value)} errors={errors} creating={creating} />;
+    const form = (groups: FormGroupModel[]) => <Form typeName={typeName} service={p.service} row={data} metaPath={groups} readOnly={!editing} values={formValues} onChange={(e) => change(e.path, e.value, e.live)} errors={errors} creating={creating} />;
     const table = (sub: SubSectionModel, nav: string, level: number, last: boolean) => {
       const target = targetEntitySet(model, entitySet, nav);
       const cfg = tableConfigurationOf(p, nav);
@@ -1118,7 +1159,7 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
 
   return (
     // direct save: the sub-tables keep their writes until Save (D55, FE sticky session)
-    <PendingChangesProvider parent={readPath} changes={editing && session && !session.draft ? session.pending : undefined}>
+    <PendingChangesProvider parent={readPath} changes={editing && session && !session.draft ? session.pending : undefined} sideEffects={editing ? sideEffects : undefined}>
     <div ref={rootRef} className="sk-object-page-root" data-mode={mode} data-sk-section-layout={useIconTabBar ? 'Tabs' : 'Page'}>
       <ObjectPageLayout
         className={p.className}

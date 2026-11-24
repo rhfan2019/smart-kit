@@ -1,7 +1,8 @@
 // The purchasing service on PostgreSQL, served by @rhfan2019/smart-kit-server:
 //   http://localhost:4402/odata/purchasing/
 // Reads, direct save (PATCH with ETag, POST, DELETE), saved views (Variants) and the bound actions approve / reject /
-// close; the business rules are in rules.ts. No drafts (the draft service stays on the in-memory test service).
+// close; the business rules are in rules.ts. PG_DRAFT=1: purchase orders and their items are draft-enabled (the
+// server's draft option after SAP RAP, D61; the user is "me", or the header X-Smart-Kit-User).
 // Prerequisite: `npm run pg:setup` (database) — `npm run pg:generate` only after a schema change.
 //
 // Environment: PG_SERVER_PORT (default 4402), SMART_KIT_DATABASE_URL (default: the app role on localhost),
@@ -10,17 +11,20 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { createODataService, createPostgresDb, toNodeListener, type StorageMapping } from '@rhfan2019/smart-kit-server';
-import { actions, afterRead, entitySets } from './rules';
+import { actions, afterRead, draft, entitySets } from './rules';
 
 const root = import.meta.dirname;
 const PORT = Number(process.env.PG_SERVER_PORT ?? 4402);
 const DATABASE_URL = process.env.SMART_KIT_DATABASE_URL ?? 'postgresql://smart_kit_app@localhost:5432/smart_kit_purchasing';
 const E2E = process.env.E2E === '1';
+const DRAFT = process.env.PG_DRAFT === '1';
 const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
 const labels = (lang: string) => JSON.parse(read(`../mock/Csdl/labels.${lang}.json`)) as Record<string, string>;
 
 const { db, pool } = createPostgresDb({ connectionString: DATABASE_URL });
-const service = createODataService({
+const service = createODataService<{ user: string }>({
+  context: (r) => ({ user: r.headers.get('x-smart-kit-user') ?? 'me' }),
+  ...(DRAFT ? { draft: draft<{ user: string }>((c) => c.user) } : {}),
   basePath: '/odata/purchasing/',
   metadata: {
     csdl: read('generated/purchasing.csdl.xml'),

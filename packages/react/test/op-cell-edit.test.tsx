@@ -5,7 +5,7 @@
  * to the table (FE EditFlow createDialogInlineDocument) instead of a form above it.
  */
 import { MantineProvider } from '@mantine/core';
-import { buildModel, MemoryProvider, MemoryVariantStore, type Row } from '@rhfan2019/smart-kit-core';
+import { buildModel, MemoryProvider, MemoryVariantStore, SideEffectsRuntime, type Row } from '@rhfan2019/smart-kit-core';
 import { fireEvent, render, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,6 +13,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { SmartKitProvider, smartKitMantineTheme } from '../src';
 import ObjectPage from '@rhfan2019/smart-kit/v4/fe/templates/ObjectPage';
 import Table from '../src/v4/fe/macros/Table';
+import PendingChangesProvider from '../src/kit/PendingChangesProvider';
 
 beforeAll(() => {
   (window as unknown as { getBoundingClientRect(): Partial<DOMRect> }).getBoundingClientRect = () => ({ top: 0, bottom: 0, height: 0 });
@@ -165,5 +166,36 @@ describe('sub-table cells without pending changes (draft: at once)', () => {
     const created = document.querySelector<HTMLElement>(`[data-sk-row="(PurchaseOrder='1',PurchaseOrderItem=30)"]`);
     expect(created).toBeTruthy();
     await waitFor(() => expect(created!.contains(document.activeElement)).toBe(true));
+  });
+});
+
+describe('sub-table cells of a draft with Common.SideEffects (D61)', () => {
+  const ctx = "PurchaseOrders('1')";
+  it('D61 the PATCH response does not change other cells ($$patchWithoutSideEffects); the targets are read after the change is sent', async () => {
+    const provider = new MemoryProvider({ model, data: dataOf() });
+    const update = vi.spyOn(provider, 'update').mockImplementation(async (_path, patch) => ({ row: { ...item(10), ...patch, NetAmount: '999' }, etag: 'W/"2"' }));
+    const original = provider.read.bind(provider);
+    const read = vi.spyOn(provider, 'read').mockImplementation(async (path, req, o) =>
+      req.select.length === 1 && req.select[0] === 'NetAmount' && path.includes('_Item') ? { NetAmount: '42', '@odata.etag': 'W/"3"' } : path === ctx && req.select.includes('BudgetAmount') ? { NetAmount: '43', BudgetAmount: '50' } : original(path, req, o));
+    const runtime = new SideEffectsRuntime(model, provider);
+    const pageEntity = vi.fn();
+    runtime.subscribe({ entity: (path, v) => { if (path === ctx) pageEntity(v); } });
+    render(wrap(provider, (
+      <PendingChangesProvider parent={ctx} sideEffects={{ runtime, model, context: { typeName: 'Purchasing.PurchaseOrder', path: ctx } }}>
+        <Table service="p" metaPath="_Item/@com.sap.vocabularies.UI.v1.LineItem" bindingContext={ctx} readOnly={false} type="ResponsiveTable" />
+      </PendingChangesProvider>
+    )));
+    const row = await waitFor(() => { const r = document.querySelector('[data-sk-row]')!; expect(editor(r, 'OrderQuantity')).toBeTruthy(); return r; });
+    type(editor(row, 'OrderQuantity')!, '42');
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    // the row's NetAmount (SideEffects #NetAmount) and the order's totals (#ItemTotals, SourceEntities _Item)
+    await waitFor(() => expect(document.querySelector('[data-sk-row]')!.textContent).toContain('42.00'));
+    expect(document.querySelector('[data-sk-row]')!.textContent).not.toContain('999');
+    expect(read).toHaveBeenCalledWith("PurchaseOrders('1')/_Item(PurchaseOrder='1',PurchaseOrderItem=10)", { select: ['NetAmount'], expand: [] });
+    await waitFor(() => expect(pageEntity).toHaveBeenCalledWith({ NetAmount: '43', BudgetAmount: '50' }));
+    // the next change of the row carries the ETag the SideEffects read
+    type(editor(document.querySelector('[data-sk-row]')!, 'Plant')!, '2000');
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    expect(update.mock.calls[1]![2]).toEqual({ etag: 'W/"3"' });
   });
 });

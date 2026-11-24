@@ -7,6 +7,7 @@ import { mapExpressionPaths, parseExpression } from './expression';
 import { deriveColumns, deriveUi } from './derive';
 import {
   MODEL_VERSION,
+  type SideEffectsModel,
   type ActionModel,
   type ActionParameterModel,
   type AggregatedPropertyModel,
@@ -284,7 +285,36 @@ function buildEntityType(et: Any): EntityTypeModel {
   const concurrency = et.annotations?.Core?.OptimisticConcurrency;
   const etag = Array.isArray(concurrency) && concurrency.length ? pathOf(concurrency[0]) : undefined;
   const hierarchies = buildHierarchies(et, navigations);
-  return { name: et.name, fullName: et.fullyQualifiedName, keys, properties, propertyOrder: order, navigations, etag, ...(hierarchies.length ? { hierarchies } : {}) };
+  const sideEffects = buildSideEffects(et);
+  return {
+    name: et.name, fullName: et.fullyQualifiedName, keys, properties, propertyOrder: order, navigations, etag,
+    ...(hierarchies.length ? { hierarchies } : {}), ...(sideEffects.length ? { sideEffects } : {}),
+  };
+}
+
+/**
+ * Common.SideEffects of an entity type, as sap.fe.core's SideEffectsService reads them (`convertSideEffects`): source
+ * properties and entities, target properties (strings, may end with "*") and entities, the trigger action. The name is
+ * FE's `fullyQualifiedName` ("<type>@com.sap.vocabularies.Common.v1.SideEffects#<qualifier>").
+ */
+function buildSideEffects(et: Any): SideEffectsModel[] {
+  const out: SideEffectsModel[] = [];
+  const paths = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => pathOf(x) ?? str(x)).filter((x): x is string => x !== undefined) : []);
+  for (const [key, r] of Object.entries((et.annotations?.Common ?? {}) as Any)) {
+    if (key.split('#')[0] !== 'SideEffects' || !r || typeof r !== 'object') continue;
+    const qualifier = key.includes('#') ? key.slice(key.indexOf('#') + 1) : (r as Any).qualifier || undefined;
+    const triggerAction = str((r as Any).TriggerAction) ?? pathOf((r as Any).TriggerAction);
+    out.push({
+      name: `${et.fullyQualifiedName}@com.sap.vocabularies.Common.v1.SideEffects${qualifier ? `#${qualifier}` : ''}`,
+      ...(qualifier ? { qualifier } : {}),
+      sourceProperties: paths((r as Any).SourceProperties),
+      sourceEntities: paths((r as Any).SourceEntities),
+      targetProperties: paths((r as Any).TargetProperties),
+      targetEntities: paths((r as Any).TargetEntities),
+      ...(triggerAction ? { triggerAction } : {}),
+    });
+  }
+  return out;
 }
 
 /** Aggregation.RecursiveHierarchy#Q with Hierarchy.RecursiveHierarchy#Q on the entity type (docs/26 §3.10). */

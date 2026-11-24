@@ -5,6 +5,7 @@ export { createPostgresDb, createKysely, createKyselyOnClient, type PostgresDbOp
 export { ODataServerError, errorBody } from './errors';
 export { mergeMetadata, applyLabels, boundActions, MetadataDocuments, type MetadataSource } from './metadata';
 export { validationError, returnEntity, ReturnedEntity, type EntitySetHooks, type ActionHandler, type WriteContext, type ServiceMessage, type Row } from './write';
+export { DRAFT_ACTIONS, type DraftOptions, type DraftEntityOptions } from './draft';
 export { buildSchema, type ServiceSchema, type StorageMapping, type EntitySetInfo, type ColumnInfo, type NavigationInfo } from './schema';
 export { Planner, type ScopeFunction, type CollectionPlan, type AggregatePlan, type BoundExpr } from './plan';
 export { SqlBuilder, escapeLike } from './sql';

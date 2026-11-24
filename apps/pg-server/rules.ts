@@ -3,7 +3,7 @@
 // item changes, validation with error details, the bound actions approve / reject / close and their messages.
 // Texts, code lists and company currencies are imported from the mock, so both services answer with the same words.
 import { sql, type Kysely } from 'kysely';
-import { validationError, ODataServerError, type ActionHandler, type EntitySetHooks, type Row, type WriteContext } from '@rhfan2019/smart-kit-server';
+import { validationError, ODataServerError, type ActionHandler, type DraftOptions, type EntitySetHooks, type Row, type WriteContext } from '@rhfan2019/smart-kit-server';
 // @ts-expect-error -- plain JavaScript module of the mock service, no types
 import { SEVERITY, fieldLabel, statusName, text } from '../mock/lib/messages.mjs';
 // @ts-expect-error -- plain JavaScript module of the mock service, no types
@@ -73,6 +73,20 @@ async function recomputeOrder(db: Db, purchaseOrder: unknown) {
     where o.purchase_order = ${String(purchaseOrder)}`.execute(db);
 }
 
+/** The total of the draft order after an item of the draft changed by `delta`. */
+async function draftOrderTotal(e: WriteContext<unknown> & { data: Row }, delta: number) {
+  if (!delta) return;
+  const key = { PurchaseOrder: e.data.PurchaseOrder };
+  const order = await e.read('PurchaseOrders', key);
+  if (!order) return;
+  const changes: Row = { NetAmount: round(Number(order.NetAmount) + delta, 2), Status: order.Status };
+  deriveOrder(changes);
+  delete changes.Status;
+  delete changes.ApproveEnabled;
+  delete changes.CloseEnabled;
+  await e.change('PurchaseOrders', key, changes);
+}
+
 const ORDER_UPDATABLE = ['Description', 'Notes', 'PurchaseOrderType', 'PurchasingGroup', 'OrderDate', 'Supplier'];
 
 export const entitySets: Record<string, EntitySetHooks<unknown>> = {
@@ -80,11 +94,14 @@ export const entitySets: Record<string, EntitySetHooks<unknown>> = {
     creatable: [...ORDER_UPDATABLE, 'CompanyCode'],
     updatable: ORDER_UPDATABLE,
     async beforeCreate(e) {
-      const details = await validateOrder(e, e.data);
+      // a new draft is checked when it is saved (draftActivate runs beforeCreate again, without draft)
+      const details = e.draft ? [] : await validateOrder(e, e.data);
       if (details.length) throw validationError(t(e, 'orderInvalid'), details);
-      // next number: highest + 1 (as the test service); the lock keeps two creates from taking the same one
+      // next number: highest + 1 (as the test service), drafts included; the lock keeps two creates from taking the same one
       await sql`select pg_advisory_xact_lock(4500)`.execute(e.db);
-      const { rows } = await sql<{ n: string }>`select coalesce(max(purchase_order::bigint), 4500000000) + 1 as n from purchasing.purchase_order`.execute(e.db);
+      const { rows } = await sql<{ n: string }>`select coalesce(max(n), 4500000000) + 1 as n from (
+        select purchase_order::bigint as n from purchasing.purchase_order
+        union all select purchase_order::bigint from purchasing_draft.purchase_order_d) x`.execute(e.db);
       Object.assign(e.data, {
         PurchaseOrder: String(rows[0]!.n), Status: 'NEW', StatusCriticality: status('NEW').criticality, NetAmount: 0, InvoicedAmount: 0,
         DeliveredPercent: 0, CreatedAt: nowSeconds(), Currency: currencyOfCompany(e.data.CompanyCode) ?? '',
@@ -94,7 +111,7 @@ export const entitySets: Record<string, EntitySetHooks<unknown>> = {
     },
     afterCreate: (e) => noDescriptionWarning(e, e.row),
     async beforeUpdate(e) {
-      const details = await validateOrder(e, e.data);
+      const details = e.draft ? [] : await validateOrder(e, e.data);
       if (details.length) throw validationError(t(e, 'orderInvalid'), details);
       deriveOrder(e.data);
     },
@@ -113,10 +130,14 @@ export const entitySets: Record<string, EntitySetHooks<unknown>> = {
       const order = e.parent?.row ?? (isEmpty(e.data.PurchaseOrder) ? undefined : await e.read('PurchaseOrders', { PurchaseOrder: e.data.PurchaseOrder }));
       if (!order) throw new ODataServerError(404, 'NotFound', 'The purchase order of the item was not found.');
       e.data.PurchaseOrder = order.PurchaseOrder;
-      const details = await validateItem(e, e.data);
+      // a new item of a draft starts empty (FE inline creation) and is checked when the draft is saved
+      const details = e.draft ? [] : await validateItem(e, e.data);
       if (details.length) throw validationError(t(e, 'itemInvalid'), details);
-      const { rows } = await sql<{ n: number }>`select coalesce(max(purchase_order_item), 0) + 10 as n from purchasing.purchase_order_item where purchase_order = ${String(order.PurchaseOrder)}`.execute(e.db);
-      const { rows: mat } = await sql<{ base_unit: string; price_eur: string | null }>`
+      const po = String(order.PurchaseOrder);
+      const { rows } = await sql<{ n: number }>`select coalesce(max(n), 0) + 10 as n from (
+        select purchase_order_item as n from purchasing.purchase_order_item where purchase_order = ${po}
+        ${e.draft ? sql`union all select purchase_order_item from purchasing_draft.purchase_order_item_d where purchase_order = ${po}` : sql``}) x`.execute(e.db);
+      const { rows: mat } = isEmpty(e.data.Material) ? { rows: [] } : await sql<{ base_unit: string; price_eur: string | null }>`
         select m.base_unit, p.price_eur from purchasing.material m left join purchasing.material_price p on p.material = m.material
         where m.material = ${String(e.data.Material)}`.execute(e.db);
       const currency = String(order.Currency ?? '');
@@ -130,12 +151,15 @@ export const entitySets: Record<string, EntitySetHooks<unknown>> = {
         NetAmount: round(qty * price, 2), ReceivedQuantity: 0, InvoicedAmount: 0,
       });
       if (isEmpty(e.data.DeliveryDate)) e.data.DeliveryDate = day.add(String(order.OrderDate || new Date().toISOString().slice(0, 10)), 14);
+      if (e.draft) await draftOrderTotal(e, Number(e.data.NetAmount));
     },
     afterCreate: (e) => recomputeOrder(e.db, e.row.PurchaseOrder),
     async beforeUpdate(e) {
-      const details = await validateItem(e, e.data);
+      const details = e.draft ? [] : await validateItem(e, e.data);
       if (details.length) throw validationError(t(e, 'itemInvalid'), details);
       e.data.NetAmount = round(Number(e.data.OrderQuantity) * Number(e.data.NetPrice), 2);
+      // in a draft the order's total follows at once (the client reads it again: Common.SideEffects)
+      if (e.draft) await draftOrderTotal(e, Number(e.data.NetAmount) - Number(e.current.NetAmount));
     },
     afterUpdate: (e) => recomputeOrder(e.db, e.row.PurchaseOrder),
     async beforeDelete(e) {
@@ -188,3 +212,19 @@ export function afterRead(e: { row: Row; language: string }) {
   for (const [k, v] of Object.entries(e.row)) if (typeof v === 'string' && texts[k]?.[v]) e.row[k] = texts[k][v]!;
 }
 
+
+/**
+ * Drafts of the purchasing service (smart-kit-server `draft` option, after SAP RAP: `with draft;`, a draft table per
+ * entity, `association _Item { create; with draft; }`). Used with PG_DRAFT=1 and by the draft tests; the tables are
+ * created by setup.ts (`draftTablesSql()`), in their own schema so that `smart-kit generate` does not read them.
+ */
+export function draft<C>(user: (context: C) => string): DraftOptions<C> {
+  return {
+    entitySets: {
+      PurchaseOrders: { draftTable: 'purchasing_draft.purchase_order_d', compositions: ['_Item'] },
+      PurchaseOrderItems: { draftTable: 'purchasing_draft.purchase_order_item_d' },
+    },
+    adminTable: 'purchasing_draft.draft_admin',
+    user,
+  };
+}

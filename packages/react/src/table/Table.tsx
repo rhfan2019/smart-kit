@@ -26,7 +26,7 @@ import { ChevronDown, ChevronRight, Copy, Download, ListCollapse, ListTree, Maxi
 import { lazy, Suspense, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { actionPaths, isActionAvailable, useActionRunner, type ActionResult } from '../actions/useActionRunner';
 import { useService, useSmartKit, useText } from '../context/SmartKitProvider';
-import { usePendingChanges } from '../edit/pending';
+import { useEditSideEffects, usePendingChanges } from '../edit/pending';
 import { calcColumnWidth, calcTypeWidth } from './columnWidth';
 import type { TitleLevel } from '../controls/types';
 import { typedText } from '../i18n/text';
@@ -1108,6 +1108,8 @@ function TableCore(p: CoreSettings) {
   const type = model.entityTypes[info.typeName]!;
   // a sub-table of an object page edited with direct save keeps its writes until Save (D55, FE sticky session)
   const pending = usePendingChanges(parent?.path);
+  // a sub-table of a draft object page: Common.SideEffects of its changes, creations and deletions (D61)
+  const sideEffects = useEditSideEffects(parent?.path ?? '\u0000');
   const ui = model.ui[info.typeName]!;
   const caps = info.parentSet ? capabilitiesFor(model, info.parentSet, info.navigation) : capabilitiesFor(model, info.entitySet);
   const rowCountMode = p.rowCountMode ?? (parent ? 'Fixed' : 'Auto');
@@ -1404,7 +1406,7 @@ function TableCore(p: CoreSettings) {
   const editableCells = editing && Boolean(service.dataProvider.update) && !analytical;
   const cellErrors = useRef(new CellErrors()).current;
   const [cellEdits, setCellEdits] = useState<Record<string, Row>>({});
-  const cellQueue = useRef(new Map<string, Promise<void>>());
+  const cellQueue = useRef(new Map<string, Promise<unknown>>());
   const cellEtags = useRef(new Map<string, string>());
   useEffect(() => {
     if (editing) return;
@@ -1432,17 +1434,44 @@ function TableCore(p: CoreSettings) {
       try {
         const r = await service.dataProvider.update!(path, patch, { etag: cellEtags.current.get(k) ?? row['@odata.etag'] as string | undefined });
         if (r.etag) cellEtags.current.set(k, r.etag);
-        // the values the service computed show once no later change of the row is on its way
-        const last = cellQueue.current.get(k) === run;
-        setCellEdits((x) => ({ ...x, [k]: { ...x[k], ...(last ? r.row : {}), ...(r.etag ? { '@odata.etag': r.etag } : {}) } }));
+        // FE binds the page with $$patchWithoutSideEffects: of the response only the ETag counts; what the service
+        // computed is read by Common.SideEffects (D61)
+        setCellEdits((x) => ({ ...x, [k]: { ...x[k], ...(r.etag ? { '@odata.etag': r.etag } : {}) } }));
         if (r.messages?.length) messages?.add(r.messages);
+        return true;
       } catch (err) {
         const ms = messagesFromError(err);
         cellErrors.set(k, f.path, ms.find((m) => m.type === 'error')?.message ?? (err as Error).message);
         messages?.add(ms);
+        return false;
       }
     });
     cellQueue.current.set(k, run);
+    if (sideEffects && parent) {
+      const sent = run.then((ok) => { if (!ok) throw new Error('not sent'); });
+      void sideEffects.runtime.fieldChanged({ typeName: info.typeName, path, parent: sideEffects.context }, f.path, sent);
+    }
+  };
+  // what SideEffects read again: a row's target properties, or the whole table (its navigation is a target)
+  const rowPrefix = parent ? `${parent.path}/${parent.navigation}` : undefined;
+  useEffect(() => {
+    if (!sideEffects || !rowPrefix) return;
+    return sideEffects.runtime.subscribe({
+      entity: (path, values) => {
+        if (!path.startsWith(`${rowPrefix}(`)) return;
+        const k = path.slice(rowPrefix.length);
+        if (values['@odata.etag']) cellEtags.current.set(k, values['@odata.etag'] as string);
+        setCellEdits((x) => ({ ...x, [k]: { ...x[k], ...values } }));
+      },
+      refresh: (path) => {
+        if (path === rowPrefix) refreshRef.current();
+      },
+    });
+  }, [sideEffects, rowPrefix]);
+  const refreshRef = useRef<() => void>(() => undefined);
+  /** Entities of the sub-table were created or deleted in the draft (FE requestSideEffectsForNavigationProperty). */
+  const navigationChanged = () => {
+    if (sideEffects && parent) void sideEffects.runtime.navigationChanged(sideEffects.context, parent.navigation);
   };
   const cellEditable = (c: ColumnItem) => editableCells && !c.render && isEditableColumnField(c.field);
   const changeRef = useRef(changeCell);
@@ -1645,12 +1674,13 @@ function TableCore(p: CoreSettings) {
     const e = groupSummaryOf(g)?.entry;
     return Math.max(1, ...measures.map((m) => e?.values[m]?.length ?? 1));
   };
+  refreshRef.current = () => { setOverrides({}); setCellEdits({}); setTotalsRevision((n) => n + 1); if (infinite) setRefreshToken((n) => n + 1); else if (gridGrouped) setGroupsRevision((n) => n + 1); else list.refresh(); };
   const ctx: TableContextValue = {
     entitySet: info.entitySet, typeName: info.typeName, source,
     rows: infinite ? gridRows : listRows, selected,
     count: infinite ? gridCount : gridGrouped ? groups.leafCount : list.count,
     filters, search: effectiveSearch, sort,
-    refresh: () => { setOverrides({}); setCellEdits({}); setTotalsRevision((n) => n + 1); if (infinite) setRefreshToken((n) => n + 1); else if (gridGrouped) setGroupsRevision((n) => n + 1); else list.refresh(); },
+    refresh: () => refreshRef.current(),
   };
   const onCountChange = p.onCountChange;
   useEffect(() => { onCountChange?.(ctx.count); }, [ctx.count, onCountChange]);
@@ -1836,6 +1866,7 @@ function TableCore(p: CoreSettings) {
     messages?.add([...ms, { id: `created-${Date.now()}`, type: 'success', message: typedText(t, 'create.done', ui.headerInfo.typeName), source: 'server' }]);
     setCreating(false);
     ctx.refresh();
+    navigationChanged();
     if (p.onCreated) p.onCreated(path, row);
     else if (!parent && navigation?.hasObjectPage?.(info.entitySet, service.name)) navigation.toObject(path, service.name);
   };
@@ -1922,6 +1953,7 @@ function TableCore(p: CoreSettings) {
     setSelected([]);
     apiRef.current?.deselectAll();
     ctx.refresh();
+    if (done) navigationChanged();
   };
   const sectionRef = useRef<HTMLElement>(null);
   /**
@@ -1940,6 +1972,7 @@ function TableCore(p: CoreSettings) {
       if (r.messages?.length) messages?.add(r.messages);
       ctx.refresh();
       setFocusKey(keyPredicate(type, r.row));
+      navigationChanged();
     } catch (e) {
       messages?.add(messagesFromError(e));
     }

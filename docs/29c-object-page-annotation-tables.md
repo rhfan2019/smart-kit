@@ -60,7 +60,7 @@
 | 保存、取消 | 编辑态；取消在最后 | 同 | 一致 | – | 一致 |
 | 子对象页的"应用" | 页脚 | 无（子对象在根的草稿里直接改） | 未实现 | P3 | 未做 |
 | 草稿切换（DraftToggle） | 编辑态"草稿"菜单；已保存版本上"保存的版本" | 无 | 未实现 | P2 | 已改（op6-draft-edit） |
-| `Common.SideEffects` | 字段改后按目标重读、触发动作 | 不读（草稿后台保存后不重读） | 未实现 | P2 | 未做，长期：需要编辑会话按 SideEffects 的 SourceProperties / TargetProperties 分组 PATCH 后重读目标（core state/edit 和 data provider），测试服务没有 SideEffects |
+| `Common.SideEffects` | 字段改后按目标重读、触发动作 | 草稿：按 FE 规则请求并重读目标（D61，core `SideEffectsRuntime`）；直接保存不请求 | 已实现（草稿） | P2 | 服务端草稿见 ADR-035（smart-kit-server 的 `draft` 选项，仿 RAP）；未做事件驱动和 SourceEntitiesInserted/Updated/Deleted |
 | 协作草稿（`DraftRoot/ShareAction`） | 头像、邀请 | 无 | 未实现 | P3 | 未做 |
 
 ## D. 字段与编辑态

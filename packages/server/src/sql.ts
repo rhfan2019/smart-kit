@@ -11,7 +11,7 @@
 import { sql, type RawBuilder } from 'kysely';
 import type { AggregatePlan, BoundExpr, CollectionPlan, ColumnRef, ParentLink } from './plan';
 import type { SearchExpr } from './parser/ast';
-import type { ColumnInfo, EntitySetInfo, ServiceSchema } from './schema';
+import type { ColumnInfo, EntitySetInfo, JoinPair, ServiceSchema } from './schema';
 
 type Sql = RawBuilder<unknown>;
 
@@ -65,6 +65,15 @@ class Aliases {
 
 const table = (s: EntitySetInfo) => sql.id(...s.table);
 
+/** The conditions of a navigation's join: `target(prop)` and `source(prop)` give the columns of both sides. */
+export function joinConditions(pairs: JoinPair[], target: (property: string) => Sql, source: (property: string) => Sql, sourceFirst = false): Sql[] {
+  return pairs.map((p) => {
+    if (p.value !== undefined) return sql`${target(p.target)} = ${sql.lit(p.value)}`;
+    const op = sql.raw(p.different ? '<>' : '=');
+    return sourceFirst ? sql`${source(p.source)} ${op} ${target(p.target)}` : sql`${target(p.target)} ${op} ${source(p.source)}`;
+  });
+}
+
 /** One FROM item (an entity set under an alias) and the LEFT JOINs its expressions need for single-valued navigations. */
 class Source {
   private readonly joins = new Map<string, { alias: string; set: EntitySetInfo; sql: Sql }>();
@@ -92,9 +101,11 @@ class Source {
         const nav = set.navigations[navName]!;
         const target = this.b.schema.entitySets[nav.target]!;
         const ta = this.b.aliases.next();
-        const on = nav.join!.map((p) => sql`${sql.id(ta, target.columns[p.target]!.column)} = ${sql.id(alias, set.columns[p.source]!.column)}`);
+        const from = alias;
+        const fromSet = set;
+        const on = joinConditions(nav.join!, (p) => sql.id(ta, target.columns[p]!.column), (p) => sql.id(from, fromSet.columns[p]!.column));
         const scope = ref.unscoped ? [] : this.b.scopeOf(target).map((e) => new Source(target, ta, this.b).expr(e));
-        j = { alias: ta, set: target, sql: sql`left join ${table(target)} as ${sql.id(ta)} on ${sql.join([...on, ...scope], sql` and `)}` };
+        j = { alias: ta, set: target, sql: sql`left join ${this.b.from(target)} as ${sql.id(ta)} on ${sql.join([...on, ...scope], sql` and `)}` };
         this.joins.set(key, j);
       }
       alias = j.alias;
@@ -113,7 +124,7 @@ class Source {
   }
 
   from(): Sql {
-    return this.joins.size ? sql`${table(this.set)} as ${sql.id(this.alias)} ${this.joinSql()}` : sql`${table(this.set)} as ${sql.id(this.alias)}`;
+    return this.joins.size ? sql`${this.b.from(this.set)} as ${sql.id(this.alias)} ${this.joinSql()}` : sql`${this.b.from(this.set)} as ${sql.id(this.alias)}`;
   }
 
   /** May the expression be null (nullable column, or reached through a LEFT JOIN)? */
@@ -194,9 +205,7 @@ class Source {
    */
   private lambda(e: Extract<BoundExpr, { kind: 'lambda' }>): Sql {
     const inner = new Source(e.target, this.b.aliases.next(), this.b, this);
-    const conds = e.navigation.join!.map(
-      (p) => sql`${inner.own(p.target)} = ${this.col({ via: e.source.via, outer: e.source.outer, column: e.source.set.columns[p.source]!, unscoped: !e.scoped || undefined })}`,
-    );
+    const conds = joinConditions(e.navigation.join!, (p) => inner.own(p), (p) => this.col({ via: e.source.via, outer: e.source.outer, column: e.source.set.columns[p]!, unscoped: !e.scoped || undefined }));
     if (e.scoped) conds.push(...this.b.scopeOf(e.target).map((w) => inner.expr(w)));
     if (e.body) conds.push(e.op === 'all' ? sql`not (${inner.expr(e.body, true)})` : inner.expr(e.body));
     // FROM after the conditions: they may have added joins to the inner source.
@@ -236,13 +245,20 @@ export class SqlBuilder {
   constructor(
     readonly schema: ServiceSchema,
     readonly scopeOf: (set: EntitySetInfo) => BoundExpr[],
+    /** FROM of an entity set other than its table (drafts: the active rows and the user's drafts, draft.ts). */
+    private readonly fromOf?: (set: EntitySetInfo) => Sql | undefined,
   ) {}
+
+  /** What an entity set is read from: its table, or a subquery (drafts). */
+  from(set: EntitySetInfo): Sql {
+    return this.fromOf?.(set) ?? table(set);
+  }
 
   private parentExists(link: ParentLink, child: Source): Sql {
     const p = new Source(link.set, this.aliases.next('p'), this);
     const conds: Sql[] = [];
     for (const [k, v] of Object.entries(link.key)) conds.push(p.expr({ kind: 'compare', op: 'eq', left: { kind: 'column', ref: { via: [], column: link.set.columns[k]! } }, right: v }));
-    for (const pair of link.navigation.join!) conds.push(sql`${p.own(pair.source)} = ${child.own(pair.target)}`);
+    conds.push(...joinConditions(link.navigation.join!, (x) => child.own(x), (x) => p.own(x), true));
     for (const w of link.where) conds.push(p.expr(w));
     if (link.parent) conds.push(this.parentExists(link.parent, p));
     return sql`exists (select 1 from ${p.from()} where ${sql.join(conds, sql` and `)})`;
@@ -265,7 +281,7 @@ export class SqlBuilder {
     const order = plan.orderBy.map((o) => src.col(o.ref));
     const needed = new Map<string, ColumnInfo>();
     for (const c of [...plan.select, ...plan.internal]) needed.set(c.property, c);
-    for (const e of plan.expand) for (const pair of e.navigation.join!) needed.set(pair.source, plan.set.columns[pair.source]!);
+    for (const e of plan.expand) for (const pair of e.navigation.join!) if (pair.value === undefined) needed.set(pair.source, plan.set.columns[pair.source]!);
     const pageCols: Sql[] = [...needed.keys()].map((p) => sql`${src.own(p)} as ${sql.id(p)}`);
     order.forEach((o, i) => pageCols.push(sql`${o} as ${sql.id(`@o${i}`)}`));
     if (plan.count) pageCols.push(sql`count(*) over () as ${sql.id('@count')}`);
@@ -281,7 +297,7 @@ export class SqlBuilder {
     const laterals: Sql[] = [];
     for (const e of plan.expand) {
       const x = this.aliases.next('x');
-      const correlateInner = (inner: Source) => e.navigation.join!.map((pair) => sql`${inner.own(pair.target)} = ${sql.id(p, pair.source)}`);
+      const correlateInner = (inner: Source) => joinConditions(e.navigation.join!, (x) => inner.own(x), (x) => sql.id(p, x));
       if (e.navigation.collection) {
         const inner = this.rows(e.plan, correlateInner, e.plan.pageSize ? 1 : 0);
         const q = this.aliases.next('q');

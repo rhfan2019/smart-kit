@@ -3,6 +3,7 @@ import { buildModel, hierarchyOf, type MetaModel } from '@rhfan2019/smart-kit-co
 import type { Kysely } from 'kysely';
 import { badRequest, errorBody, notFound, notImplemented, ODataServerError } from './errors';
 import { etagOf, formatGroup, formatRow, type FormatOptions } from './format';
+import { draftMetadata, Drafts, type DraftOptions } from './draft';
 import { boundActions, MetadataDocuments, type MetadataSource } from './metadata';
 import { computedProperties, topLevels, topLevelsOf } from './hierarchy';
 import { parseQueryOptions, parseResourcePath } from './parser/url';
@@ -69,6 +70,14 @@ export interface ODataServiceOptions<C = undefined> {
    * library the host writes with.
    */
   unitOfWork?: <T>(e: { context: C; request: Request }, work: (db: Kysely<any>) => Promise<T>) => Promise<T>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  /**
+   * Drafts after SAP RAP (ADR-035): the draft-enabled entity sets with their draft tables and compositions, and the
+   * user of a request. The service adds the draft elements to $metadata (IsActiveEntity, Common.DraftRoot, the actions
+   * Edit / Activate / Discard / Resume / Prepare …) and keeps drafts in the draft tables (`draftTablesSql()` gives the
+   * DDL); the hooks `beforeCreate` / `beforeUpdate` run on every draft change (`draft: true`, RAP determinations on
+   * modify), so that the client sees what they compute before saving (Common.SideEffects).
+   */
+  draft?: DraftOptions<C>;
   /** Refuse every write with 501, whatever the annotations say (default false). */
   readOnly?: boolean;
   /** Called for 5xx errors (logging). */
@@ -81,6 +90,8 @@ export interface ODataService {
   readonly model: MetaModel;
   /** $metadata of a language. */
   metadata(lang?: string): string;
+  /** DDL of the draft tables and the draft administrative data (`draft` option; idempotent), else "". */
+  draftTablesSql(): string;
 }
 
 const JSON_TYPE = 'application/json;odata.metadata=minimal';
@@ -112,9 +123,16 @@ function json(status: number, body: unknown, ieee754: boolean, headers: Record<s
 
 /** Creates the OData service. Throws when $metadata and the storage mapping do not fit together. */
 export function createODataService<C = undefined>(options: ODataServiceOptions<C>): ODataService {
-  const docs = new MetadataDocuments(options.metadata);
+  const docs = new MetadataDocuments(options.metadata, options.draft && ((xml) => draftMetadata(xml, options.draft!.entitySets)));
   const model = buildModel(docs.modelXml());
   const schema = buildSchema(model, options.storage);
+  const drafts = options.draft ? new Drafts<C>(schema, options.draft) : undefined;
+  /** FROM per entity set for a request's user (drafts), or undefined. */
+  const fromFor = (ctx: C) => {
+    if (!drafts) return undefined;
+    const user = options.draft!.user(ctx);
+    return (set: Parameters<Drafts<C>['fromOf']>[0]) => drafts.fromOf(set, user);
+  };
   const basePath = options.basePath.endsWith('/') ? options.basePath : `${options.basePath}/`;
   const maxPageSize = options.maxPageSize ?? 1000;
 
@@ -142,7 +160,8 @@ export function createODataService<C = undefined>(options: ODataServiceOptions<C
     const planner = new Planner<C>({ schema, maxPageSize, searchFields: options.searchFields, scope: options.scope, context: ctx });
     const target = planner.resolvePath(segments);
     await options.authorize?.({ context: ctx, request, entitySet: target.set.name, operation: 'read' });
-    const builder = new SqlBuilder(schema, (s) => planner.scope(s));
+    const fromOf = fromFor(ctx);
+    const builder = new SqlBuilder(schema, (s) => planner.scope(s), fromOf);
     const language = docs.language(request.headers.get('accept-language'));
     const fmt: FormatOptions = { ieee754, serviceRoot: `${url.origin}${basePath}`, entitySets: schema.entitySets, afterRead: options.afterRead && ((entitySet, row) => options.afterRead!({ entitySet, row, language, context: ctx })) };
     const db = shared?.trx ?? options.db;
@@ -237,7 +256,7 @@ export function createODataService<C = undefined>(options: ODataServiceOptions<C
       nextLink = next.toString();
     }
     let total: number | undefined;
-    if (plan.count) total = rows.length ? Number(rows[0]!['@count']) : Number((await exec(new SqlBuilder(schema, (s) => planner.scope(s)).count(plan)))[0]?.count ?? 0);
+    if (plan.count) total = rows.length ? Number(rows[0]!['@count']) : Number((await exec(new SqlBuilder(schema, (s) => planner.scope(s), fromOf).count(plan)))[0]?.count ?? 0);
     const body: Record<string, unknown> = { '@odata.context': `$metadata#${target.set.name}` };
     if (total !== undefined) body['@odata.count'] = total;
     body.value = rows.map((r) => formatRow(plan, r, fmt, true));
@@ -287,7 +306,10 @@ export function createODataService<C = undefined>(options: ODataServiceOptions<C
       }
     }
     const language = docs.language(request.headers.get('accept-language')) || (request.headers.get('accept-language') ?? '').split(/[-,;]/)[0]!.trim() || 'en';
-    const writer = new Writer<C>({ schema, hooks: options.entitySets ?? {}, actions: options.actions ?? {}, declaredActions, planner: () => planner, transact, context: ctx, request, language });
+    const writer = new Writer<C>({
+      schema, hooks: options.entitySets ?? {}, actions: options.actions ?? {}, declaredActions, planner: () => planner, transact, context: ctx, request, language,
+      fromOf: fromFor(ctx), draft: drafts && { drafts, user: options.draft!.user(ctx) },
+    });
     const fmt: FormatOptions = { ieee754, serviceRoot: `${url.origin}${basePath}`, entitySets: schema.entitySets, afterRead: options.afterRead && ((entitySet, row) => options.afterRead!({ entitySet, row, language, context: ctx })) };
     const label = decodeURIComponent(rel);
     const minimal = /return=minimal/i.test(request.headers.get('prefer') ?? '');
@@ -312,6 +334,8 @@ export function createODataService<C = undefined>(options: ODataServiceOptions<C
 
     if (request.method === 'POST' && action) {
       const result = await writer.action(readDb, target.set, keyOnly(), action, body, label);
+      // an action without a result (Discard)
+      if (!result.key) return new Response(null, { status: 204, headers: { 'OData-Version': '4.0', ...headers() } });
       return entityResponse(200, result.key, {}, result.set);
     }
     if (request.method === 'POST') {
@@ -448,6 +472,7 @@ export function createODataService<C = undefined>(options: ODataServiceOptions<C
     schema,
     model,
     metadata: (lang?: string) => docs.xml(lang ?? docs.language(null)),
+    draftTablesSql: () => drafts?.ddl() ?? '',
     async handle(request: Request): Promise<Response> {
       const ieee754 = /IEEE754Compatible=true/i.test(request.headers.get('accept') ?? '');
       try {

@@ -1,6 +1,6 @@
 /** Headless object read (Q-08): header and all form fields in one request. */
 import { buildObjectRequest, isAbortError, resolveEntityPath, type EntityUi, type FieldModel, type ResolvedPath, type Row } from '@rhfan2019/smart-kit-core';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useService, useSmartKit } from '../context/SmartKitProvider';
 
@@ -22,6 +22,8 @@ export interface ObjectResult {
   isLoading: boolean;
   error: Error | null;
   refresh(): void;
+  /** Merges values read again (Common.SideEffects targets) into the object, without a request. */
+  merge(values: Row): void;
 }
 
 export function useObject(path: string, o: UseObjectOptions = {}): ObjectResult {
@@ -39,8 +41,10 @@ export function useObject(path: string, o: UseObjectOptions = {}): ObjectResult 
   }, [service.model, path, o.enabled]);
   const ui = service.model.ui[resolved.typeName]!;
   const req = useMemo(() => buildObjectRequest(service.model, resolved.typeName, ui, o.extraFields, o.extraSelect), [service.model, resolved.typeName, ui, o.extraFields, o.extraSelect]);
+  const queryClient = useQueryClient();
+  const queryKey = ['smart-kit', namespace, service.name, locale, 'object', resolved.canonical, JSON.stringify(req)];
   const q = useQuery({
-    queryKey: ['smart-kit', namespace, service.name, locale, 'object', resolved.canonical, JSON.stringify(req)],
+    queryKey,
     queryFn: ({ signal }) => service.dataProvider.read(path, req, { signal }),
     enabled: o.enabled !== false,
   });
@@ -54,6 +58,7 @@ export function useObject(path: string, o: UseObjectOptions = {}): ObjectResult 
     isLoading: q.isLoading,
     error: q.error && !isAbortError(q.error) ? (q.error as Error) : null,
     refresh: () => void q.refetch(),
+    merge: (values) => queryClient.setQueryData<Row>(queryKey, (d) => (d ? { ...d, ...values } : d)),
   };
 }
 

@@ -7,8 +7,9 @@ import type { EdmType } from '@rhfan2019/smart-kit-core';
 import { sql, type Kysely, type RawBuilder } from 'kysely';
 import { badRequest, notFound, notImplemented, ODataServerError } from './errors';
 import { etagOf, formatRow, keyPredicate, type FormatOptions } from './format';
+import { DRAFT_ACTIONS, type ActiveWrites, type Drafts } from './draft';
 import type { BoundExpr, Planner } from './plan';
-import type { EntitySetInfo, ServiceSchema } from './schema';
+import { DRAFT_PROPERTIES, storedKeys, storedProperties, type EntitySetInfo, type JoinPair, type ServiceSchema } from './schema';
 import { SqlBuilder } from './sql';
 
 export type Row = Record<string, unknown>;
@@ -27,12 +28,27 @@ export interface WriteContext<C> {
   request: Request;
   /** Primary language subtag of Accept-Language ("en", "zh", …). */
   language: string;
+  /**
+   * A change of a draft (the service's draft tables, ADR-035), not of the application's tables: `beforeCreate` and
+   * `beforeUpdate` compute and check as usual (what they set in `data` is stored in the draft and read by the client,
+   * Common.SideEffects); `create` / `update` / the after-hooks run when the draft is saved (draftActivate), with
+   * `draft` false.
+   */
+  draft: boolean;
   /** The transaction of this request: SQL here commits or rolls back with the write. */
   db: Kysely<any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- tables are known only at run time
   /** sap-messages of the response (success, info, warning). */
   messages: ServiceMessage[];
-  /** Reads one entity (all properties) within the data scope, or undefined. */
+  /**
+   * Reads one entity (all properties) within the data scope, or undefined. For a draft-enabled entity set a key
+   * without IsActiveEntity means the version being changed: the draft when `draft` is true, else the active entity.
+   */
   read(entitySet: string, key: Row): Promise<Row | undefined>;
+  /**
+   * Changes properties of another entity, e.g. the totals of the parent after an item changed: in a draft its draft
+   * (same rule for the key as `read`), else its table row. No hooks run; the ETag property counts up as for a PATCH.
+   */
+  change(entitySet: string, key: Row, changes: Row): Promise<void>;
 }
 
 export interface EntitySetHooks<C> {
@@ -191,15 +207,42 @@ export interface WriteOptions<C> {
   context: C;
   request: Request;
   language: string;
+  /** Drafts of the service and the request's user (draft option). */
+  draft?: { drafts: Drafts<C>; user: string };
+  /** FROM of entity sets that are not just their table (drafts). */
+  fromOf?: (set: EntitySetInfo) => RawBuilder<unknown> | undefined;
 }
+
+const isDraftProperty = (set: EntitySetInfo, p: string) => Boolean(set.draft) && (DRAFT_PROPERTIES as readonly string[]).includes(p);
 
 /** Executes one write request inside a transaction. Returns the response. */
 export class Writer<C> {
   private readonly messages: ServiceMessage[] = [];
   constructor(private readonly o: WriteOptions<C>) {}
 
-  private ctx(db: Kysely<any>): WriteContext<C> { // eslint-disable-line @typescript-eslint/no-explicit-any
-    return { context: this.o.context, request: this.o.request, language: this.o.language, db, messages: this.messages, read: (setName, key) => this.read(db, this.set(setName), key) };
+  private ctx(db: Kysely<any>, draft = false): WriteContext<C> { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const version = (set: EntitySetInfo, key: Row) => (set.draft && key.IsActiveEntity === undefined ? { ...key, IsActiveEntity: !draft } : key);
+    return {
+      context: this.o.context, request: this.o.request, language: this.o.language, draft, db, messages: this.messages,
+      read: (setName, key) => this.read(db, this.set(setName), version(this.set(setName), key)),
+      change: async (setName, key, changes) => {
+        const set = this.set(setName);
+        const current = await this.read(db, set, version(set, key));
+        if (!current) throw notFound(`The ${setName} entity to change was not found.`);
+        for (const k of Object.keys(changes)) if (!set.columns[k] || set.keys.includes(k) || isDraftProperty(set, k)) throw new Error(`[smart-kit-server] change of ${setName}: '${k}' is not a property that can change`);
+        const d = this.o.draft;
+        if (set.draft && d && current.IsActiveEntity === false) await d.drafts.store(db, d.user, set, current, { ...current, ...changes });
+        else await this.writeChanges(db, set, current, { ...current, ...changes });
+      },
+    };
+  }
+
+  private creatable(set: EntitySetInfo) {
+    return this.o.hooks[set.name]?.creatable ?? Object.keys(set.columns).filter((p) => !set.type.properties[p]?.computed && !isDraftProperty(set, p));
+  }
+
+  private updatable(set: EntitySetInfo) {
+    return this.o.hooks[set.name]?.updatable ?? Object.keys(set.columns).filter((p) => !set.keys.includes(p) && !set.type.properties[p]?.computed && !set.type.properties[p]?.immutable && !isDraftProperty(set, p));
   }
 
   private set(name: string): EntitySetInfo {
@@ -221,7 +264,7 @@ export class Writer<C> {
   async read(db: Kysely<any>, set: EntitySetInfo, key: Row, fmt: FormatOptions = { ieee754: false, serviceRoot: '' }): Promise<Row | undefined> { // eslint-disable-line @typescript-eslint/no-explicit-any
     const planner = this.o.planner(db);
     const plan = planner.collection(set, {}, { key: this.boundKey(set, key), single: true });
-    const rows = (await new SqlBuilder(this.o.schema, (s) => planner.scope(s)).collection({ ...plan, top: 1 }).execute(db)).rows as Row[];
+    const rows = (await new SqlBuilder(this.o.schema, (s) => planner.scope(s), this.o.fromOf).collection({ ...plan, top: 1 }).execute(db)).rows as Row[];
     return rows[0] ? formatRow(plan, rows[0], fmt, true) : undefined;
   }
 
@@ -237,14 +280,14 @@ export class Writer<C> {
   }
 
   private whereKey(set: EntitySetInfo, key: Row) {
-    return sql.join(set.keys.map((k) => sql`${sql.id(set.columns[k]!.column)} = ${param(set, k, key[k])}`), sql` and `);
+    return sql.join(storedKeys(set).map((k) => sql`${sql.id(set.columns[k]!.column)} = ${param(set, k, key[k])}`), sql` and `);
   }
 
   /** UPDATE of the changed properties; the ETag property counts up. */
   private async writeChanges(db: Kysely<any>, set: EntitySetInfo, current: Row, data: Row) { // eslint-disable-line @typescript-eslint/no-explicit-any
     const changes: Row = {};
     for (const [k, v] of Object.entries(data)) {
-      if (!set.columns[k] || set.keys.includes(k)) continue;
+      if (!set.columns[k] || set.keys.includes(k) || isDraftProperty(set, k)) continue;
       if (String(v ?? '\0') !== String(current[k] ?? '\0')) changes[k] = v;
     }
     if (set.etag && INTEGER.has(set.columns[set.etag]!.edmType)) changes[set.etag] = Number(current[set.etag] ?? 0) + 1;
@@ -260,9 +303,9 @@ export class Writer<C> {
   /** The key an unmanaged `create` returned: every key property, nothing else. */
   private returnedKey(set: EntitySetInfo, key: unknown): Row {
     const row = key && typeof key === 'object' ? (key as Row) : {};
-    const missing = set.keys.filter((k) => row[k] === undefined || row[k] === null);
+    const missing = storedKeys(set).filter((k) => row[k] === undefined || row[k] === null);
     if (missing.length) throw new Error(`[smart-kit-server] create of ${set.name} must return the key of the new entity; missing: ${missing.join(', ')}`);
-    return this.keyOf(set, row);
+    return set.draft ? { ...this.keyOf(set, row), IsActiveEntity: true } : this.keyOf(set, row);
   }
 
   /** The entity of a key-addressed request, or 404. */
@@ -278,95 +321,172 @@ export class Writer<C> {
     if (!this.o.hooks[set.name]) throw new ODataServerError(405, 'NotWritable', `Entity set '${set.name}' is read-only in this service.`);
   }
 
-  async create(db: Kysely<any>, set: EntitySetInfo, body: unknown, parent?: { set: EntitySetInfo; key: Record<string, BoundExpr>; join: { source: string; target: string }[] }) { // eslint-disable-line @typescript-eslint/no-explicit-any
+  async create(db: Kysely<any>, set: EntitySetInfo, body: unknown, parent?: { set: EntitySetInfo; key: Record<string, BoundExpr>; join: JoinPair[] }) { // eslint-disable-line @typescript-eslint/no-explicit-any
     this.writable(set);
     if (!set.capabilities.insertable) throw new ODataServerError(405, 'NotInsertable', `Entity set '${set.name}' does not support create (Capabilities.InsertRestrictions).`);
-    const hooks = this.o.hooks[set.name] ?? {};
     const data = bodyRow(set, body);
-    const creatable = hooks.creatable ?? Object.keys(set.columns).filter((p) => !set.type.properties[p]?.computed);
+    for (const p of Object.keys(data)) if (isDraftProperty(set, p)) delete data[p]; // the service decides (FE sends IsActiveEntity)
+    const creatable = this.creatable(set);
     const bad = Object.keys(data).filter((k) => !creatable.includes(k));
     if (bad.length) throw badRequest('PropertyNotCreatable', `Properties not allowed on create: ${bad.join(', ')}. Allowed: ${creatable.join(', ')}.`, bad[0]);
     for (const [k, v] of Object.entries(data)) if (v !== null) sqlValue(set, k, v); // type errors before any hook runs
     return this.inTransaction(db, async (trx) => {
-      const ctx = this.ctx(trx);
       let parentRow: Row | undefined;
-      if (parent) {
-        parentRow = await this.current(trx, parent.set, parent.key, `The parent ${parent.set.name} entity`);
-        for (const j of parent.join) data[j.target] = parentRow[j.source];
+      if (parent) parentRow = await this.current(trx, parent.set, parent.key, `The parent ${parent.set.name} entity`);
+      const parentInfo = parent && parentRow ? { entitySet: parent.set.name, row: parentRow, pairs: parent.join } : undefined;
+      const d = this.o.draft;
+      if (set.draft && d) {
+        // a new root is a draft (FE: POST to the entity set, then edit, then draftActivate); a node follows its parent
+        if (parentRow && parentRow.IsActiveEntity !== false) throw badRequest('DraftRequired', `${set.name} is draft-enabled: create it below the draft of its parent (IsActiveEntity=false).`);
+        if (!parentRow && !set.draft.root) throw badRequest('DraftRequired', `${set.name} is a draft node: create it below the draft of its parent.`);
+        this.copyJoin(set, data, parentInfo);
+        const hooks = this.o.hooks[set.name] ?? {};
+        for (const k of storedKeys(set)) if (data[k] === undefined && set.columns[k]!.edmType === 'Edm.Guid') data[k] = crypto.randomUUID();
+        await hooks.beforeCreate?.({ ...this.ctx(trx, true), entitySet: set.name, data, parent: parentInfo && { entitySet: parentInfo.entitySet, row: parentInfo.row } });
+        return d.drafts.create(trx, d.user, set, data, parentRow);
       }
-      const parentInfo = parent && parentRow ? { entitySet: parent.set.name, row: parentRow } : undefined;
-      if (!hooks.create) {
-        for (const k of set.keys) if (data[k] === undefined && set.columns[k]!.edmType === 'Edm.Guid') data[k] = crypto.randomUUID();
-        if (set.etag && data[set.etag] === undefined && INTEGER.has(set.columns[set.etag]!.edmType)) data[set.etag] = 1;
-      }
-      await hooks.beforeCreate?.({ ...ctx, entitySet: set.name, data, parent: parentInfo });
-      let key: Row;
-      if (hooks.create) key = this.returnedKey(set, await Promise.resolve(hooks.create({ ...ctx, entitySet: set.name, data, parent: parentInfo })).catch(databaseError));
-      else {
-        const cols = Object.keys(data).filter((k) => set.columns[k] && data[k] !== undefined);
-        const returning = sql.join(set.keys.map((k) => sql`${sql.id(set.columns[k]!.column)} as ${sql.id(k)}`));
-        const res = await sql`insert into ${sql.id(...set.table)} (${sql.join(cols.map((k) => sql.id(set.columns[k]!.column)))}) values (${sql.join(cols.map((k) => param(set, k, data[k])))}) returning ${returning}`
-          .execute(trx)
-          .catch(databaseError);
-        key = (res.rows as Row[])[0]!;
-      }
-      const row = await this.read(trx, set, key);
-      if (!row) throw new ODataServerError(403, 'OutOfScope', `The new ${set.name} entity is outside your data scope.`);
-      await hooks.afterCreate?.({ ...ctx, entitySet: set.name, row });
-      return key;
+      return this.insertRow(trx, set, data, parentInfo);
     });
+  }
+
+  /** The parent's join values into a new child (not the draft pairs: the child's version follows the parent's). */
+  private copyJoin(set: EntitySetInfo, data: Row, parent?: { row: Row; pairs: JoinPair[] }) {
+    for (const j of parent?.pairs ?? []) if (j.value === undefined && !j.different && !isDraftProperty(set, j.target)) data[j.target] = parent!.row[j.source];
+  }
+
+  /** POST of an active entity: keys and defaults, beforeCreate, the INSERT (or the unmanaged create), afterCreate. */
+  private async insertRow(trx: Kysely<any>, set: EntitySetInfo, data: Row, parent?: { entitySet: string; row: Row; pairs: JoinPair[] }): Promise<Row> { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const hooks = this.o.hooks[set.name] ?? {};
+    const ctx = this.ctx(trx);
+    this.copyJoin(set, data, parent);
+    const parentInfo = parent && { entitySet: parent.entitySet, row: parent.row };
+    if (!hooks.create) {
+      for (const k of storedKeys(set)) if (data[k] === undefined && set.columns[k]!.edmType === 'Edm.Guid') data[k] = crypto.randomUUID();
+      if (set.etag && data[set.etag] === undefined && INTEGER.has(set.columns[set.etag]!.edmType)) data[set.etag] = 1;
+    }
+    await hooks.beforeCreate?.({ ...ctx, entitySet: set.name, data, parent: parentInfo });
+    let key: Row;
+    if (hooks.create) key = this.returnedKey(set, await Promise.resolve(hooks.create({ ...ctx, entitySet: set.name, data, parent: parentInfo })).catch(databaseError));
+    else {
+      const stored = storedProperties(set);
+      const cols = Object.keys(data).filter((k) => stored.includes(k) && data[k] !== undefined);
+      const returning = sql.join(storedKeys(set).map((k) => sql`${sql.id(set.columns[k]!.column)} as ${sql.id(k)}`));
+      const res = await sql`insert into ${sql.id(...set.table)} (${sql.join(cols.map((k) => sql.id(set.columns[k]!.column)))}) values (${sql.join(cols.map((k) => param(set, k, data[k])))}) returning ${returning}`
+        .execute(trx)
+        .catch(databaseError);
+      key = (res.rows as Row[])[0]!;
+      if (set.draft) key = { ...key, IsActiveEntity: true };
+    }
+    const row = await this.read(trx, set, key);
+    if (!row) throw new ODataServerError(403, 'OutOfScope', `The new ${set.name} entity is outside your data scope.`);
+    await hooks.afterCreate?.({ ...ctx, entitySet: set.name, row });
+    return key;
   }
 
   async update(db: Kysely<any>, set: EntitySetInfo, key: Record<string, BoundExpr>, body: unknown, label: string) { // eslint-disable-line @typescript-eslint/no-explicit-any
     this.writable(set);
     if (!set.capabilities.updatable) throw new ODataServerError(405, 'NotUpdatable', `Entity set '${set.name}' does not support update (Capabilities.UpdateRestrictions).`);
-    const hooks = this.o.hooks[set.name] ?? {};
     const patch = bodyRow(set, body);
-    const updatable = hooks.updatable ?? Object.keys(set.columns).filter((p) => !set.keys.includes(p) && !set.type.properties[p]?.computed && !set.type.properties[p]?.immutable);
+    const updatable = this.updatable(set);
     const bad = Object.keys(patch).filter((k) => !updatable.includes(k));
     if (bad.length) throw badRequest('PropertyNotUpdatable', `Properties not updatable: ${bad.join(', ')}. Updatable: ${updatable.join(', ')}.`, bad[0]);
     for (const [k, v] of Object.entries(patch)) sqlValue(set, k, v);
     return this.inTransaction(db, async (trx) => {
-      const ctx = this.ctx(trx);
       const current = await this.current(trx, set, key, label);
+      const d = this.o.draft;
+      if (set.draft && d) {
+        if (current.IsActiveEntity !== false) throw badRequest('DraftRequired', `${set.name} is draft-enabled: change its draft (${DRAFT_ACTIONS.edit}).`);
+        const data = { ...current, ...patch };
+        await this.o.hooks[set.name]?.beforeUpdate?.({ ...this.ctx(trx, true), entitySet: set.name, current, patch, data });
+        return d.drafts.store(trx, d.user, set, current, data);
+      }
       this.checkIfMatch(set, current);
-      const data = { ...current, ...patch };
-      await hooks.beforeUpdate?.({ ...ctx, entitySet: set.name, current, patch, data });
-      if (hooks.update) await Promise.resolve(hooks.update({ ...ctx, entitySet: set.name, key: this.keyOf(set, current), current, patch, data })).catch(databaseError);
-      else await this.writeChanges(trx, set, current, data);
-      const row = (await this.read(trx, set, this.keyOf(set, current)))!;
-      await hooks.afterUpdate?.({ ...ctx, entitySet: set.name, row, previous: current });
-      return this.keyOf(set, current);
+      return this.updateRow(trx, set, current, patch);
     });
+  }
+
+  /** PATCH of an active entity: beforeUpdate, the UPDATE (or the unmanaged update), afterUpdate. */
+  private async updateRow(trx: Kysely<any>, set: EntitySetInfo, current: Row, patch: Row): Promise<Row> { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const hooks = this.o.hooks[set.name] ?? {};
+    const ctx = this.ctx(trx);
+    const data = { ...current, ...patch };
+    await hooks.beforeUpdate?.({ ...ctx, entitySet: set.name, current, patch, data });
+    if (hooks.update) await Promise.resolve(hooks.update({ ...ctx, entitySet: set.name, key: this.keyOf(set, current), current, patch, data })).catch(databaseError);
+    else await this.writeChanges(trx, set, current, data);
+    const row = (await this.read(trx, set, this.keyOf(set, current)))!;
+    await hooks.afterUpdate?.({ ...ctx, entitySet: set.name, row, previous: current });
+    return this.keyOf(set, current);
   }
 
   async remove(db: Kysely<any>, set: EntitySetInfo, key: Record<string, BoundExpr>, label: string) { // eslint-disable-line @typescript-eslint/no-explicit-any
     this.writable(set);
-    if (!set.capabilities.deletable) throw new ODataServerError(405, 'NotDeletable', `Entity set '${set.name}' does not support delete (Capabilities.DeleteRestrictions).`);
-    const hooks = this.o.hooks[set.name] ?? {};
+    const d = this.o.draft;
+    const isDraft = set.draft && d && key.IsActiveEntity?.kind === 'value' && String(key.IsActiveEntity.value) === 'false';
+    // discarding a draft is always allowed (FE: DELETE of the draft); DeleteRestrictions are about the entity itself
+    if (!isDraft && !set.capabilities.deletable) throw new ODataServerError(405, 'NotDeletable', `Entity set '${set.name}' does not support delete (Capabilities.DeleteRestrictions).`);
     await this.inTransaction(db, async (trx) => {
-      const ctx = this.ctx(trx);
       const current = await this.current(trx, set, key, label);
+      if (set.draft && d && current.IsActiveEntity === false) return d.drafts.remove(trx, d.user, set, current);
       this.checkIfMatch(set, current);
-      await hooks.beforeDelete?.({ ...ctx, entitySet: set.name, current });
-      if (hooks.delete) await Promise.resolve(hooks.delete({ ...ctx, entitySet: set.name, key: this.keyOf(set, current), current })).catch(databaseError);
-      else await sql`delete from ${sql.id(...set.table)} where ${this.whereKey(set, current)}`.execute(trx).catch(databaseError);
-      await hooks.afterDelete?.({ ...ctx, entitySet: set.name, previous: current });
+      if (set.draft?.root && d) await d.drafts.beforeActiveDelete(trx, d.user, set, current);
+      await this.deleteRow(trx, set, current);
     });
+  }
+
+  /** DELETE of an active entity: beforeDelete, the DELETE (or the unmanaged delete), afterDelete. */
+  private async deleteRow(trx: Kysely<any>, set: EntitySetInfo, current: Row) { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const hooks = this.o.hooks[set.name] ?? {};
+    const ctx = this.ctx(trx);
+    await hooks.beforeDelete?.({ ...ctx, entitySet: set.name, current });
+    if (hooks.delete) await Promise.resolve(hooks.delete({ ...ctx, entitySet: set.name, key: this.keyOf(set, current), current })).catch(databaseError);
+    else await sql`delete from ${sql.id(...set.table)} where ${this.whereKey(set, current)}`.execute(trx).catch(databaseError);
+    await hooks.afterDelete?.({ ...ctx, entitySet: set.name, previous: current });
+  }
+
+  /** The active writes for draftActivate (same rules as requests). */
+  private activeWrites(trx: Kysely<any>): ActiveWrites { // eslint-disable-line @typescript-eslint/no-explicit-any
+    return {
+      read: (set, key) => this.read(trx, set, key),
+      create: (set, data, parent) => this.insertRow(trx, set, data, parent),
+      update: (set, current, patch) => this.updateRow(trx, set, current, patch),
+      remove: (set, current) => this.deleteRow(trx, set, current),
+      creatable: (set) => this.creatable(set),
+      updatable: (set) => this.updatable(set),
+    };
   }
 
   async action(db: Kysely<any>, set: EntitySetInfo, key: Record<string, BoundExpr>, name: string, body: unknown, label: string) { // eslint-disable-line @typescript-eslint/no-explicit-any
     const qualified = name.includes('.') ? name : `${this.o.schema.namespace}.${name}`;
     const binding = this.o.declaredActions.get(qualified);
     if (!binding) throw notFound(`'${name}' is not a bound action of this service.`);
-    if (binding !== set.typeName) throw badRequest('InvalidBinding', `Action ${qualified} is not bound to ${set.typeName}.`);
+    const d = this.o.draft;
+    const draftAction = set.draft && d && Object.values(DRAFT_ACTIONS).find((a) => qualified === `${this.o.schema.namespace}.${a}`);
+    if (binding !== set.typeName && !draftAction) throw badRequest('InvalidBinding', `Action ${qualified} is not bound to ${set.typeName}.`);
+    const parameters = body && typeof body === 'object' && !Array.isArray(body) ? (body as Row) : {};
+    if (draftAction && d) {
+      return this.inTransaction(db, async (trx) => {
+        const current = await this.current(trx, set, key, label);
+        if (draftAction === DRAFT_ACTIONS.edit) {
+          this.checkIfMatch(set, current);
+          return { set, key: await d.drafts.edit(trx, d.user, set, current, parameters.PreserveChanges === true) };
+        }
+        if (current.IsActiveEntity !== false) throw badRequest('NotADraft', `${qualified} is called on a draft (IsActiveEntity=false).`);
+        if (draftAction === DRAFT_ACTIONS.prepare) return { set, key: this.keyOf(set, current) };
+        if (draftAction === DRAFT_ACTIONS.resume) return { set, key: await d.drafts.resume(trx, d.user, set, current) };
+        if (draftAction === DRAFT_ACTIONS.discard) {
+          await d.drafts.discard(trx, set, current);
+          return { set, key: undefined };
+        }
+        return { set, key: await d.drafts.activate(trx, set, current, this.activeWrites(trx)) };
+      });
+    }
     const handler = this.o.actions[qualified];
     if (!handler) throw notImplemented(`Action ${qualified} is declared in $metadata but not implemented.`);
-    const parameters = body && typeof body === 'object' && !Array.isArray(body) ? (body as Row) : {};
     return this.inTransaction(db, async (trx) => {
-      const ctx = this.ctx(trx);
       const current = await this.current(trx, set, key, label);
-      this.checkIfMatch(set, current);
+      const inDraft = Boolean(set.draft && d && current.IsActiveEntity === false);
+      const ctx = this.ctx(trx, inDraft);
+      if (!inDraft) this.checkIfMatch(set, current);
       const changes = await handler({ ...ctx, entitySet: set.name, entity: current, parameters });
       if (changes instanceof ReturnedEntity) {
         const target = this.o.schema.entitySets[changes.entitySet];
@@ -377,6 +497,8 @@ export class Writer<C> {
       }
       if (changes && Object.keys(changes).length) {
         for (const k of Object.keys(changes)) if (!set.columns[k]) throw new Error(`[smart-kit-server] action ${qualified} returned an unknown property '${k}'`);
+        // an action on a draft changes the draft
+        if (inDraft && d) return { set, key: await d.drafts.store(trx, d.user, set, current, { ...current, ...changes }) };
         const update = this.o.hooks[set.name]?.update;
         if (update) await Promise.resolve(update({ ...ctx, entitySet: set.name, key: this.keyOf(set, current), current, patch: changes, data: { ...current, ...changes } })).catch(databaseError);
         else await this.writeChanges(trx, set, current, { ...current, ...changes });

@@ -1375,7 +1375,7 @@ _no props_
 
 ## `@rhfan2019/smart-kit/kit/PendingChangesProvider`
 
-`default` (component) · `usePendingChanges` (hook)
+`default` (component) · `EditSideEffects` (interface) · `useEditSideEffects` (hook) · `usePendingChanges` (hook)
 
 ### `default` — component
 
@@ -1385,7 +1385,26 @@ _no props_
 | --- | --- | --- | --- |
 | `parent` | **yes** | `EntityPath` |  |
 | `changes` |  | `PendingChanges` |  |
+| `sideEffects` |  | `EditSideEffects` |  |
 | `children` |  | `ReactNode` |  |
+
+### `EditSideEffects` — interface
+
+The SideEffects of a draft editing session and the context of the edited object.
+
+| Member | Required | Type | Description |
+| --- | --- | --- | --- |
+| `runtime` | **yes** | `SideEffectsRuntime` |  |
+| `model` | **yes** | `MetaModel` |  |
+| `context` | **yes** | `SideEffectsContext` | The edited object (the page). |
+
+### `useEditSideEffects` — hook
+
+The SideEffects of the edited draft for a table bound to `parent` (or the page itself: no parent given).
+
+```ts
+useEditSideEffects(parent?: EntityPath): EditSideEffects | undefined
+```
 
 ### `usePendingChanges` — hook
 
@@ -1753,6 +1772,7 @@ default(path: string, o?: UseObjectOptions): ObjectResult
 | `isLoading` | **yes** | `boolean` |  |
 | `error` | **yes** | `Error \| null` |  |
 | `refresh` | **yes** | `() => void` |  |
+| `merge` | **yes** | `(values: Row) => void` | Merges values read again (Common.SideEffects targets) into the object, without a request. |
 
 ### `UseObjectOptions` — interface
 
@@ -13077,6 +13097,7 @@ Event object of `onChange` (smart-kit extension: the form's values are kept by t
 | --- | --- | --- | --- |
 | `path` | **yes** | `string` | Property path of the changed field. |
 | `value` | **yes** | `unknown` | The new value. |
+| `live` |  | `boolean` | While typing (sap.m.InputBase liveChange) rather than the committed change (change: Enter, leaving the field). Common.SideEffects follow committed changes only (FE FieldAPI handleChange). |
 
 ### `FormFieldItem` — interface
 

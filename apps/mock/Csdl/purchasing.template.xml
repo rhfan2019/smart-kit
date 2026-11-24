@@ -448,6 +448,13 @@
 
       <!-- =========================================================== PurchaseOrder -->
       <Annotations Target="Purchasing.PurchaseOrder">
+        <!-- Common.SideEffects (D61): the order's totals follow its items (changed, created, deleted) -->
+        <Annotation Term="Common.SideEffects" Qualifier="ItemTotals">
+          <Record Type="Common.SideEffectsType">
+            <PropertyValue Property="SourceEntities"><Collection><NavigationPropertyPath>_Item</NavigationPropertyPath></Collection></PropertyValue>
+            <PropertyValue Property="TargetProperties"><Collection><String>NetAmount</String><String>BudgetAmount</String></Collection></PropertyValue>
+          </Record>
+        </Annotation>
         <Annotation Term="UI.HeaderInfo">
           <Record Type="UI.HeaderInfoType">
             <PropertyValue Property="TypeName" String="{{label:T.PurchaseOrder}}"/>
@@ -1427,6 +1434,13 @@
 
       <!-- =========================================================== PurchaseOrderItem -->
       <Annotations Target="Purchasing.PurchaseOrderItem">
+        <!-- Common.SideEffects (D61): a changed quantity changes the item's net amount, which the service computes -->
+        <Annotation Term="Common.SideEffects" Qualifier="NetAmount">
+          <Record Type="Common.SideEffectsType">
+            <PropertyValue Property="SourceProperties"><Collection><PropertyPath>OrderQuantity</PropertyPath></Collection></PropertyValue>
+            <PropertyValue Property="TargetProperties"><Collection><String>NetAmount</String></Collection></PropertyValue>
+          </Record>
+        </Annotation>
         <Annotation Term="UI.HeaderInfo">
           <Record Type="UI.HeaderInfoType">
             <PropertyValue Property="TypeName" String="{{label:T.PurchaseOrderItem}}"/>

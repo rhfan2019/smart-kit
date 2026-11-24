@@ -6,6 +6,7 @@ import { isHiddenFor, resolvePath, type FieldModel, type FormGroupModel, type Hi
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useService, useText } from '../context/SmartKitProvider';
 import { fieldEditState } from '../edit/editing';
+import { SIDE_EFFECTS_GROUPS, sideEffectsGroupsAttribute, useEditSideEffects } from '../edit/pending';
 import { EmptyIndicator } from '../controls/display/shared';
 import { Field, typeOfContextPath } from '../field/Field';
 import { getPath, resolveRef } from '../field/values';
@@ -52,6 +53,11 @@ export interface Form$ChangeEvent {
   path: string;
   /** The new value. */
   value: unknown;
+  /**
+   * While typing (sap.m.InputBase liveChange) rather than the committed change (change: Enter, leaving the field).
+   * Common.SideEffects follow committed changes only (FE FieldAPI handleChange).
+   */
+  live?: boolean;
 }
 
 export interface $FormSettings {
@@ -128,6 +134,7 @@ const hiddenIn = (row: Row | undefined, x: HiddenRef) => isHiddenFor(x, row);
 /** sap.fe.macros.Form */
 export function Form(p: $FormSettings) {
   const service = useService(p.service);
+  const sideEffects = useEditSideEffects();
   const t = useText();
   const typeName = p.typeName ?? typeOfContextPath(service.model, p.contextPath) ?? '';
   // FE UIFormatters isVisible: containers and fields with UI.Hidden true for this row are not shown
@@ -170,6 +177,7 @@ export function Form(p: $FormSettings) {
                   <div
                     className="sk-form__field" key={item.id} data-sk-field={item.id} data-sk-field-path={model?.path}
                     data-importance={model?.importance} data-sk-editable={editable || undefined}
+                    {...{ [SIDE_EFFECTS_GROUPS]: editable && sideEffects?.context.typeName === typeName ? sideEffectsGroupsAttribute(sideEffects, sideEffects.context, model?.path) : undefined }}
                     data-sk-mandatory-empty={editable && required && (value === undefined || value === null || value === '') ? true : undefined}
                   >
                     <label className="sk-form__label" htmlFor={editable ? inputId : undefined}>{item.label}{editable && required ? <span className="sk-form__required" aria-hidden> *</span> : null}</label>
@@ -179,7 +187,7 @@ export function Form(p: $FormSettings) {
                       ) : model ? (
                         <Field
                           typeName={typeName} service={p.service} metaPath={model} row={p.row} readOnly={!editable} value={value}
-                          onChange={model.path ? (e) => p.onChange?.({ path: model.path!, value: e.value }) : undefined} onLiveChange={model.path ? (e) => p.onChange?.({ path: model.path!, value: e.value }) : undefined} aria-label={model.label}
+                          onChange={model.path ? (e) => p.onChange?.({ path: model.path!, value: e.value }) : undefined} onLiveChange={model.path ? (e) => p.onChange?.({ path: model.path!, value: e.value, live: true }) : undefined} aria-label={model.label}
                           error={model.path ? p.errors?.[model.path] : undefined} id={inputId}
                         />
                       ) : null}

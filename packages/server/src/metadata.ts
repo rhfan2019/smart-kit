@@ -152,8 +152,9 @@ export class MetadataDocuments {
   readonly languages: string[];
   private readonly fallback: string;
 
-  constructor(source: MetadataSource) {
-    this.merged = mergeMetadata(source);
+  /** `transform`: changes the merged document before the labels are filled in (drafts add their elements). */
+  constructor(source: MetadataSource, transform?: (xml: string) => string) {
+    this.merged = transform ? transform(mergeMetadata(source)) : mergeMetadata(source);
     this.languages = Object.keys(source.labels ?? {});
     for (const lang of this.languages) this.byLang.set(lang, applyLabels(this.merged, source.labels![lang]!, lang));
     if (!this.languages.length) {

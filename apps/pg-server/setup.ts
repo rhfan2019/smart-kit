@@ -9,7 +9,8 @@
 //   role smart_kit_reader  read-only (LOGIN), e.g. for smart-kit-cli
 //   database smart_kit_purchasing, schema purchasing, the tables of sql/schema.sql
 //   schema purchasing_seed: a copy of the changeable tables and purchasing_seed.reset(), which restores them
-//     (the end-to-end tests call it through POST /test/reset of the server when E2E=1)
+//     (the end-to-end tests call it through POST /test/reset of the server when E2E=1) and discards all drafts
+//   schema purchasing_draft: the draft tables of the service's draft option (draftTablesSql(); PG_DRAFT=1)
 //
 // Environment:
 //   SMART_KIT_PG_ADMIN_URL  a role that may create roles and databases (default postgresql://localhost:5432/postgres,
@@ -21,6 +22,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
+import { createODataService, type StorageMapping } from '@rhfan2019/smart-kit-server';
+import { draft } from './rules';
 // @ts-expect-error -- plain JavaScript module of the mock service, no types
 import { generatePurchasing } from '../mock/lib/purchasing.mjs';
 
@@ -53,16 +56,22 @@ async function snapshot(db: pg.Client) {
     await db.query(`drop table if exists purchasing_seed.${t}`);
     await db.query(`create table purchasing_seed.${t} as table purchasing.${t}`);
   }
+  await resetFunction(db);
+  log('seed copy for purchasing_seed.reset() written');
+}
+
+/** purchasing_seed.reset(): the seed copy back into the tables, no drafts (created again on every setup). */
+async function resetFunction(db: pg.Client) {
   const order = ['purchase_order', 'purchase_order_item', 'pricing_condition', 'item_history', 'variant'];
   await db.query(`create or replace function purchasing_seed.reset() returns void language plpgsql security definer set search_path = pg_catalog as $$
     begin
       truncate ${CHANGEABLE.map((t) => `purchasing.${t}`).join(', ')};
       ${order.map((t) => `insert into purchasing.${t} select * from purchasing_seed.${t};`).join('\n      ')}
+      truncate purchasing_draft.draft_admin, purchasing_draft.purchase_order_d, purchasing_draft.purchase_order_item_d;
     end $$`);
   await db.query('revoke all on function purchasing_seed.reset() from public');
   await db.query(`grant usage on schema purchasing_seed to ${db.escapeIdentifier(APP)}`);
   await db.query(`grant execute on function purchasing_seed.reset() to ${db.escapeIdentifier(APP)}`);
-  log('seed copy for purchasing_seed.reset() written');
 }
 
 async function seedPrices(db: pg.Client, data: { MaterialPrices: Record<string, number> }) {
@@ -71,6 +80,18 @@ async function seedPrices(db: pg.Client, data: { MaterialPrices: Record<string, 
   const prices = Object.entries(data.MaterialPrices).map(([material, price_eur]) => ({ material, price_eur }));
   await db.query('insert into purchasing.material_price select * from json_populate_recordset(null::purchasing.material_price, $1::json)', [JSON.stringify(prices)]);
   log(`material_price: ${prices.length} rows`);
+}
+
+/** DDL of the draft tables: from the service with the draft option (no database needed to write it). */
+function draftDdl(): string {
+  const read = (rel: string) => readFileSync(join(import.meta.dirname, rel), 'utf8');
+  const labels = (lang: string) => JSON.parse(read(`../mock/Csdl/labels.${lang}.json`)) as Record<string, string>;
+  const service = createODataService<undefined>({
+    basePath: '/', db: undefined as never, storage: JSON.parse(read('generated/purchasing.storage.json')) as StorageMapping,
+    metadata: { csdl: read('generated/purchasing.csdl.xml'), annotations: [read('annotations/purchasing.annotations.xml')], labels: { en: labels('en'), zh: labels('zh') } },
+    draft: draft(() => ''),
+  });
+  return service.draftTablesSql();
 }
 
 const snake = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
@@ -103,6 +124,7 @@ async function seed(db: pg.Client, reseed: boolean) {
     const { rows: prices } = await db.query<{ n: string }>('select count(*) as n from purchasing.material_price');
     if (Number(prices[0]!.n) === 0) await seedPrices(db, generated());
     if (!rowCount) await snapshot(db);
+    else await resetFunction(db);
     return;
   }
   const data = generated();
@@ -149,6 +171,10 @@ export async function setup(o: { reseed?: boolean } = {}) {
     await db.query(`grant usage on schema purchasing to ${db.escapeIdentifier(APP)}`);
     await db.query(`grant select, insert, update, delete on all tables in schema purchasing to ${db.escapeIdentifier(APP)}`);
     await db.query(`alter default privileges in schema purchasing grant select, insert, update, delete on tables to ${db.escapeIdentifier(APP)}`);
+    // the draft tables of the service's draft option (as smart-kit-server writes their DDL)
+    await db.query(draftDdl());
+    await db.query(`grant usage on schema purchasing_draft to ${db.escapeIdentifier(APP)}`);
+    await db.query(`grant select, insert, update, delete on all tables in schema purchasing_draft to ${db.escapeIdentifier(APP)}`);
     await seed(db, !!o.reseed);
   } finally {
     await db.end();

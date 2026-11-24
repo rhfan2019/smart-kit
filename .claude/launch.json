@@ -1,7 +1,49 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "demo", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "-w", "demo"], "port": 4401 },
-    { "name": "mock", "runtimeExecutable": "npm", "runtimeArgs": ["run", "mock"], "port": 4400 }
+    {
+      "name": "demo",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "-w",
+        "demo"
+      ],
+      "port": 4401
+    },
+    {
+      "name": "mock",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "mock"
+      ],
+      "port": 4400
+    },
+    {
+      "name": "pg-draft",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "PG_DRAFT=1",
+        "npm",
+        "run",
+        "pg"
+      ],
+      "port": 4402
+    },
+    {
+      "name": "demo-pg",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "PURCHASING_URL=http://localhost:4402",
+        "npm",
+        "run",
+        "dev",
+        "-w",
+        "demo"
+      ],
+      "port": 4401
+    }
   ]
 }

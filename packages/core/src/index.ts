@@ -4,7 +4,7 @@ export type {
   ActionModel, ActionParameterModel, AggregationModel, ChartModel, DraftModel, EventModel, Importance, PresentationVariantModel, ViewModel,
   CapabilityModel, ColumnModel, Criticality, CriticalityCalculationModel, ImprovementDirection, DataPointModel, EdmType, EntitySetModel, EntityTypeModel, EntityUi, ExpressionModel, FieldModel,
   FilterExpression, FormGroupModel, HeaderFacetModel, HeaderInfoModel, InitialCondition, MetaModel, ModelWarning, NavigationModel,
-  PresentationModel, PropertyModel, RecursiveHierarchyModel, TrendCalculationModel, SectionModel, SubSectionContent, SubSectionModel, TextArrangement, ValueListModel,
+  PresentationModel, PropertyModel, RecursiveHierarchyModel, SideEffectsModel, TrendCalculationModel, SectionModel, SubSectionContent, SubSectionModel, TextArrangement, ValueListModel,
   ValueListParameter, ValueRef,
 } from './model/types';
 export { buildModel, resolvePath, parseAnnotationPath, DEFAULT_CAPABILITIES, type BuildModelOptions } from './model/buildModel';
@@ -61,5 +61,6 @@ export { MemoryPageStateStore, createSessionPageStateStore, type PageStateStore 
 export type { NavigationAdapter, NavigationTarget, SemanticTarget, SemanticTargetRequest } from './state/navigation';
 export { DirectEditStrategy, DraftEditStrategy, editStrategyFor, siblingPath, isDraftRow, type EditSession, type EditStrategy } from './state/edit';
 export { PendingChanges, TRANSIENT, TRANSIENT_ID } from './state/pending';
+export { SideEffectsRuntime, sideEffectsOfField, sideEffectsOfNavigation, sideEffectsGroupsOf, type SideEffectsContext, type SideEffectsListener } from './state/sideEffects';
 
 export { formatValue, formatNumber, formatDate, formatDateTime, formatDateTimeWithTimezone, formatTimezone, formatTime, currencyDigits, type FormatOptions } from './format/format';

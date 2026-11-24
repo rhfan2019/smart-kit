@@ -155,6 +155,29 @@ export interface EntityTypeModel {
   etag?: string;
   /** Recursive hierarchies of the type (docs/26 §3.10); absent when the type declares none. */
   hierarchies?: RecursiveHierarchyModel[];
+  /** Common.SideEffects of the type (any qualifier); absent when it declares none. */
+  sideEffects?: SideEffectsModel[];
+}
+
+/**
+ * Common.SideEffects: after a change of a source (a property, or entities of a navigation) the client reads the
+ * targets again (and invokes TriggerAction first), on the entity of the type that carries the annotation
+ * (sap.fe.core SideEffectsService `ODataSideEffectsType`).
+ */
+export interface SideEffectsModel {
+  /** FE's fullyQualifiedName: "<entity type>@com.sap.vocabularies.Common.v1.SideEffects[#qualifier]". */
+  name: string;
+  qualifier?: string;
+  /** Property paths, relative to the annotated type ("Quantity", "_Item/Quantity"). */
+  sourceProperties: string[];
+  /** Navigation property paths whose entities are sources (created, deleted or changed). */
+  sourceEntities: string[];
+  /** Property paths to read again ("Total", "_Item/Amount", "*"). */
+  targetProperties: string[];
+  /** Navigation property paths to read again. */
+  targetEntities: string[];
+  /** Bound action (qualified name) invoked before the targets are read. */
+  triggerAction?: string;
 }
 
 /**

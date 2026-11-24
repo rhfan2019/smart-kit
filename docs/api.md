@@ -132,6 +132,10 @@
 - `resolvePath`
 - `restrictConditions`
 - `selectAndExpand`
+- `sideEffectsGroupsOf`
+- `sideEffectsOfField`
+- `sideEffectsOfNavigation`
+- `SideEffectsRuntime`
 - `siblingPath`
 - `sourceInfo`
 - `sourcePath`
@@ -239,6 +243,9 @@
 - `ResolvedPath`
 - `Row`
 - `SectionModel`
+- `SideEffectsContext`
+- `SideEffectsListener`
+- `SideEffectsModel`
 - `SemanticTarget`
 - `SemanticTargetRequest`
 - `SortItem`
@@ -515,7 +522,7 @@ AG Grid（`ag-grid-community`、`ag-grid-react`）是可选的 peer 依赖：不
 
 ## `@rhfan2019/smart-kit-server`
 
-> ADR-027，只在 Node 里用（`npm run size` 检查它的代码进不了浏览器包）。OData V4 服务：读（URL → 语法树 → 查询计划 → SQL，PostgreSQL）、直接保存（PATCH + ETag、POST、DELETE；可以按实体集交给应用自己存，即非托管保存）、绑定动作（可以用 `returnEntity` 返回另一条记录，比如复制动作的新记录）、JSON 格式的 `$batch`（变更集原子）、树表的 TopLevels 层级请求；没有草稿。用法见 `apps/pg-server/server.ts` 和 README"在 PostgreSQL 上手工测试"。测试 `packages/server/test/api.test.ts` 比对本节。
+> ADR-027，只在 Node 里用（`npm run size` 检查它的代码进不了浏览器包）。OData V4 服务：读（URL → 语法树 → 查询计划 → SQL，PostgreSQL）、直接保存（PATCH + ETag、POST、DELETE；可以按实体集交给应用自己存，即非托管保存）、绑定动作（可以用 `returnEntity` 返回另一条记录，比如复制动作的新记录）、JSON 格式的 `$batch`（变更集原子）、树表的 TopLevels 层级请求、草稿（`draft` 选项，仿 SAP RAP：每个实体一张草稿表加一张草稿管理数据表，`ODataService.draftTablesSql()` 给出建表语句；动作 Edit / Activate / Discard / Resume / Prepare，ADR-035）。用法见 `apps/pg-server/server.ts` 和 README"在 PostgreSQL 上手工测试"。测试 `packages/server/test/api.test.ts` 比对本节。
 
 ### 值（运行时导出）
 
@@ -526,6 +533,7 @@ AG Grid（`ag-grid-community`、`ag-grid-react`）是可选的 peer 依赖：不
 - `createKysely`
 - `createKyselyOnClient`
 - `createPostgresDb`
+- `DRAFT_ACTIONS`
 - `errorBody`
 - `escapeLike`
 - `mergeMetadata`
@@ -549,6 +557,8 @@ AG Grid（`ag-grid-community`、`ag-grid-react`）是可选的 peer 依赖：不
 - `BoundExpr`
 - `CollectionPlan`
 - `ColumnInfo`
+- `DraftEntityOptions`
+- `DraftOptions`
 - `EntitySetHooks`
 - `EntitySetInfo`
 - `KyselyOnPoolOptions`

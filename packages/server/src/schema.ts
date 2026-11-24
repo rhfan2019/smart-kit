@@ -32,11 +32,28 @@ export interface NavigationInfo {
   collection: boolean;
   /** Target entity set (NavigationPropertyBinding). */
   target: string;
-  /** Join condition: source property = target property (pairs). Undefined when $metadata gives no constraints. */
-  join?: { source: string; target: string }[];
+  /**
+   * Join condition: source property = target property (pairs). Undefined when $metadata gives no constraints. Drafts
+   * add pairs: `different` (the sibling: the other version of the same key) and `value` without a source (only the
+   * active entities of a draft-enabled target, reached from an entity outside the draft).
+   */
+  join?: JoinPair[];
   /** The single-valued navigation may have no target row (nullable, or a dangling key). */
   nullable: boolean;
 }
+
+/** One condition of a navigation's join (see NavigationInfo.join). */
+export interface JoinPair {
+  source: string;
+  target: string;
+  /** target <> source instead of = (SiblingEntity). */
+  different?: boolean;
+  /** target = this constant; `source` is ignored (no column of the source takes part). */
+  value?: boolean;
+}
+
+/** The draft properties of a draft-enabled entity type (added to $metadata by the service, not stored in its table). */
+export const DRAFT_PROPERTIES = ['IsActiveEntity', 'HasActiveEntity', 'HasDraftEntity', 'DraftAdministrativeData_DraftUUID'] as const;
 
 export interface EntitySetInfo {
   name: string;
@@ -50,7 +67,16 @@ export interface EntitySetInfo {
   capabilities: CapabilityModel;
   /** Property used for the ETag (Core.OptimisticConcurrency), if any. */
   etag?: string;
+  /** Draft-enabled (Common.DraftRoot / DraftNode): its rows are the table's (active) and the drafts' (draft.ts). */
+  draft?: { root: boolean };
+  /** The DraftAdministrativeData entity set of a draft-enabled service (read from the draft tables). */
+  draftAdministrativeData?: boolean;
 }
+
+/** Properties of the set that are columns of its table (not the draft properties). */
+export const storedProperties = (set: EntitySetInfo) => Object.keys(set.columns).filter((p) => !(set.draft && (DRAFT_PROPERTIES as readonly string[]).includes(p)));
+/** Key properties stored in the table (without IsActiveEntity). */
+export const storedKeys = (set: EntitySetInfo) => set.keys.filter((k) => !(set.draft && k === 'IsActiveEntity'));
 
 export interface ServiceSchema {
   namespace: string;
@@ -90,6 +116,8 @@ export function buildSchema(model: MetaModel, storage: StorageMapping = { entity
       navigations: {},
       capabilities: set.capabilities,
       etag: type.etag && columns[type.etag] ? type.etag : undefined,
+      ...(set.draft ? { draft: { root: set.draft.root } } : {}),
+      ...(set.name === 'DraftAdministrativeData' && set.typeName.endsWith('.DraftAdministrativeData') ? { draftAdministrativeData: true } : {}),
     };
   }
   // Navigations: target from the binding, join from the referential constraints (or the partner's, reversed).
@@ -98,7 +126,7 @@ export function buildSchema(model: MetaModel, storage: StorageMapping = { entity
     for (const nav of Object.values(info.type.navigations)) {
       const target = set.navigationBindings[nav.name];
       if (!target || !entitySets[target]) continue; // not bound: not navigable in this service
-      let join: NavigationInfo['join'];
+      let join: JoinPair[] | undefined;
       if (nav.referentialConstraints.length) join = nav.referentialConstraints.map((r) => ({ source: r.property, target: r.referencedProperty }));
       else if (nav.partner) {
         const partner = entitySets[target]!.type.navigations[nav.partner];
@@ -113,7 +141,16 @@ export function buildSchema(model: MetaModel, storage: StorageMapping = { entity
         }
         if (!join.length) join = undefined;
       }
-      const nullable = !nav.collection && (join ?? []).some((j) => info.columns[j.source]?.nullable !== false);
+      // Drafts: an active entity joins active ones, a draft the drafts of its own draft; the sibling is the other
+      // version of the same key; from outside the draft only the active entities are seen.
+      const targetInfo = entitySets[target]!;
+      if (targetInfo.draft) {
+        if (nav.name === 'SiblingEntity' && target === set.name)
+          join = [...storedKeys(info).map((k) => ({ source: k, target: k })), { source: 'IsActiveEntity', target: 'IsActiveEntity', different: true }];
+        else if (join && info.draft) join = [...join, { source: 'IsActiveEntity', target: 'IsActiveEntity' }];
+        else if (join) join = [...join, { source: '', target: 'IsActiveEntity', value: true }];
+      }
+      const nullable = !nav.collection && (join ?? []).some((j) => j.value === undefined && !j.different && info.columns[j.source]?.nullable !== false);
       info.navigations[nav.name] = { name: nav.name, collection: nav.collection, target, join, nullable };
     }
   }

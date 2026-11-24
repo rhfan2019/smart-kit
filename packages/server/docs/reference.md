@@ -5,7 +5,7 @@
 
 ## `@rhfan2019/smart-kit-server`
 
-`ActionHandler` (type) · `AggregatePlan` (interface) · `applyLabels` (function) · `boundActions` (function) · `BoundExpr` (type) · `buildSchema` (function) · `CollectionPlan` (interface) · `ColumnInfo` (interface) · `createKysely` (function) · `createKyselyOnClient` (function) · `createODataService` (function) · `createPostgresDb` (function) · `EntitySetHooks` (interface) · `EntitySetInfo` (interface) · `errorBody` (function) · `escapeLike` (function) · `Expr` (type) · `KyselyOnPoolOptions` (interface) · `Literal` (type) · `mergeMetadata` (function) · `MetadataDocuments` (class) · `MetadataSource` (interface) · `NavigationInfo` (interface) · `ODataServerError` (class) · `ODataService` (interface) · `ODataServiceOptions` (interface) · `parseFilter` (function) · `parseQueryOptions` (function) · `parseResourcePath` (function) · `parseSearch` (function) · `Planner` (class) · `PostgresDbOptions` (interface) · `QueryOptions` (interface) · `ReturnedEntity` (class) · `returnEntity` (function) · `Row` (type) · `ScopeFunction` (type) · `SearchExpr` (type) · `ServiceMessage` (interface) · `ServiceSchema` (interface) · `SqlBuilder` (class) · `StorageMapping` (interface) · `toNodeListener` (function) · `validationError` (function) · `WriteContext` (interface)
+`ActionHandler` (type) · `AggregatePlan` (interface) · `applyLabels` (function) · `boundActions` (function) · `BoundExpr` (type) · `buildSchema` (function) · `CollectionPlan` (interface) · `ColumnInfo` (interface) · `createKysely` (function) · `createKyselyOnClient` (function) · `createODataService` (function) · `createPostgresDb` (function) · `DRAFT_ACTIONS` (const) · `DraftEntityOptions` (interface) · `DraftOptions` (interface) · `EntitySetHooks` (interface) · `EntitySetInfo` (interface) · `errorBody` (function) · `escapeLike` (function) · `Expr` (type) · `KyselyOnPoolOptions` (interface) · `Literal` (type) · `mergeMetadata` (function) · `MetadataDocuments` (class) · `MetadataSource` (interface) · `NavigationInfo` (interface) · `ODataServerError` (class) · `ODataService` (interface) · `ODataServiceOptions` (interface) · `parseFilter` (function) · `parseQueryOptions` (function) · `parseResourcePath` (function) · `parseSearch` (function) · `Planner` (class) · `PostgresDbOptions` (interface) · `QueryOptions` (interface) · `ReturnedEntity` (class) · `returnEntity` (function) · `Row` (type) · `ScopeFunction` (type) · `SearchExpr` (type) · `ServiceMessage` (interface) · `ServiceSchema` (interface) · `SqlBuilder` (class) · `StorageMapping` (interface) · `toNodeListener` (function) · `validationError` (function) · `WriteContext` (interface)
 
 ### `ActionHandler` — type
 
@@ -120,6 +120,34 @@ Creates Kysely + pg. Sessions run in UTC; queries are cancelled after `statement
 createPostgresDb(o?: PostgresDbOptions): { db: Kysely<any>; pool: import("pg").Pool; }
 ```
 
+### `DRAFT_ACTIONS` — const
+
+Names of the draft actions (RAP's).
+
+```ts
+const DRAFT_ACTIONS: { readonly edit: "Edit"; readonly activate: "Activate"; readonly discard: "Discard"; readonly resume: "Resume"; readonly prepare: "Prepar…
+```
+
+### `DraftEntityOptions` — interface
+
+A draft-enabled entity set (RAP: `define behavior for … draft table …`).
+
+| Member | Required | Type | Description |
+| --- | --- | --- | --- |
+| `draftTable` | **yes** | `string` | The draft table ("schema.table"): the columns of the entity set's table and the draft columns (`draftTablesSql`). |
+| `compositions` |  | `string[]` | Composition navigations whose entities are drafted with this one (RAP: `association _X { create; with draft; }`); their entity sets are draft-enabled too. An entity set that no composition reaches is a draft root. |
+
+### `DraftOptions` — interface
+
+The `draft` option of the service.
+
+| Member | Required | Type | Description |
+| --- | --- | --- | --- |
+| `entitySets` | **yes** | `Record&lt;string, DraftEntityOptions>` | The draft-enabled entity sets: roots and the nodes their compositions reach. |
+| `user` | **yes** | `(context: C) => string` | The user of a request (the owner of the drafts it creates). |
+| `lockTimeout` |  | `number` | Seconds the exclusive lock of a draft lasts after its last change (RAP: 15 minutes). |
+| `adminTable` |  | `string` | Table of the draft administrative data ("schema.table", RAP SDRAFT_ADMIN). |
+
 ### `EntitySetHooks` — interface
 
 | Member | Required | Type | Description |
@@ -149,6 +177,8 @@ createPostgresDb(o?: PostgresDbOptions): { db: Kysely<any>; pool: import("pg").P
 | `navigations` | **yes** | `Record&lt;string, NavigationInfo>` |  |
 | `capabilities` | **yes** | `CapabilityModel` |  |
 | `etag` |  | `string` | Property used for the ETag (Core.OptimisticConcurrency), if any. |
+| `draft` |  | `{ root: boolean }` | Draft-enabled (Common.DraftRoot / DraftNode): its rows are the table's (active) and the drafts' (draft.ts). |
+| `draftAdministrativeData` |  | `boolean` | The DraftAdministrativeData entity set of a draft-enabled service (read from the draft tables). |
 
 ### `errorBody` — function
 
@@ -198,7 +228,7 @@ mergeMetadata(source: Pick<MetadataSource, "csdl" | "annotations">): string
 ### `MetadataDocuments` — class
 
 ```ts
-new MetadataDocuments(source: MetadataSource)
+new MetadataDocuments(source: MetadataSource, transform?: (xml: string) => string)
 ```
 
 ### `MetadataSource` — interface
@@ -218,7 +248,7 @@ new MetadataDocuments(source: MetadataSource)
 | `collection` | **yes** | `boolean` |  |
 | `target` | **yes** | `string` | Target entity set (NavigationPropertyBinding). |
 | `nullable` | **yes** | `boolean` | The single-valued navigation may have no target row (nullable, or a dangling key). |
-| `join` |  | `{ source: string; target: string }[]` | Join condition: source property = target property (pairs). Undefined when $metadata gives no constraints. |
+| `join` |  | `JoinPair[]` | Join condition: source property = target property (pairs). Undefined when $metadata gives no constraints. Drafts add pairs: `different` (the sibling: the other version of the same key) and `value` without a source (only the active entities of a draft-enabled target, reached from an entity outside the draft). |
 
 ### `ODataServerError` — class
 
@@ -236,6 +266,7 @@ new ODataServerError(status: number, code: string, message: string, target?: str
 | `schema` | **yes** | `ServiceSchema` |  |
 | `model` | **yes** | `MetaModel` |  |
 | `metadata` | **yes** | `(lang?: string) => string` | $metadata of a language. |
+| `draftTablesSql` | **yes** | `() => string` | DDL of the draft tables and the draft administrative data (`draft` option; idempotent), else "". |
 
 ### `ODataServiceOptions` — interface
 
@@ -255,6 +286,7 @@ new ODataServerError(status: number, code: string, message: string, target?: str
 | `afterRead` |  | `(e: { entitySet: string; row: Record&lt;string, unknown>; language: string; context: C }) => void` | Called for every entity written to a read or write response (also expanded entities and the objects of grouped paths in $apply), with the language of the request: e.g. language-dependent texts of code lists. Changes only what is returned; filters and sorting still see the stored values. |
 | `authorize` |  | `(e: { context: C; request: Request; entitySet: string; operation: 'read' \| 'create' \| 'update' \| 'delete' \| 'action'; action?: string }) …` | Whether the request may touch the entity set it addresses: throw an `ODataServerError` (403) to refuse. Called once for every request, also for each request inside a `$batch`, after the path is resolved and before anything is read or written: `entitySet` is the set the path ends at (the items for `Orders('1')/_Items`). Entity sets reached through `$expand`, navigation paths in `$filter` and value helps are not announced here: restrict those with `scope`. |
 | `unitOfWork` |  | `&lt;T>(e: { context: C; request: Request }, work: (db: Kysely&lt;any>) => Promise&lt;T>) => Promise&lt;T>` | The unit of work of a write: called once per write request and once per change set (atomicity group) of a `$batch`, instead of a transaction the service starts itself on `db`. The host begins its own transaction, calls `work` with a Kysely instance that runs on that transaction's connection (`createKyselyOnClient`), and commits when `work` resolves or rolls back when it rejects. With it the unmanaged `create` / `update` / `delete` implementations, the action handlers and the service's own statements are one transaction, whatever database library the host writes with. |
+| `draft` |  | `DraftOptions&lt;C>` | Drafts after SAP RAP (ADR-035): the draft-enabled entity sets with their draft tables and compositions, and the user of a request. The service adds the draft elements to $metadata (IsActiveEntity, Common.DraftRoot, the actions Edit / Activate / Discard / Resume / Prepare …) and keeps drafts in the draft tables (`draftTablesSql()` gives the DDL); the hooks `beforeCreate` / `beforeUpdate` run on every draft change (`draft: true`, RAP determinations on modify), so that the client sees what they compute before saving (Common.SideEffects). |
 | `readOnly` |  | `boolean` | Refuse every write with 501, whatever the annotations say (default false). |
 | `onError` |  | `(error: unknown, request: Request) => void` | Called for 5xx errors (logging). |
 
@@ -382,7 +414,7 @@ An entry of the sap-messages header (ADR-023): 1 success, 2 info, 3 warning, 4 e
 Builds the SQL of query plans. One builder per request (aliases are numbered per request).
 
 ```ts
-new SqlBuilder(schema: ServiceSchema, scopeOf: (set: EntitySetInfo) => BoundExpr[])
+new SqlBuilder(schema: ServiceSchema, scopeOf: (set: EntitySetInfo) => BoundExpr[], fromOf?: ((set: EntitySetInfo) => Sql | undefined) | undefined)
 ```
 
 ### `StorageMapping` — interface
@@ -418,6 +450,8 @@ What every hook gets. Rows are OData JSON values (Edm.Decimal and Edm.Int64 as n
 | `context` | **yes** | `C` |  |
 | `request` | **yes** | `Request` |  |
 | `language` | **yes** | `string` | Primary language subtag of Accept-Language ("en", "zh", …). |
+| `draft` | **yes** | `boolean` | A change of a draft (the service's draft tables, ADR-035), not of the application's tables: `beforeCreate` and `beforeUpdate` compute and check as usual (what they set in `data` is stored in the draft and read by the client, Common.SideEffects); `create` / `update` / the after-hooks run when the draft is saved (draftActivate), with `draft` false. |
 | `db` | **yes** | `Kysely&lt;any>` | The transaction of this request: SQL here commits or rolls back with the write. |
 | `messages` | **yes** | `ServiceMessage[]` | sap-messages of the response (success, info, warning). |
-| `read` | **yes** | `(entitySet: string, key: Row) => Promise&lt;Row \| undefined>` | Reads one entity (all properties) within the data scope, or undefined. |
+| `read` | **yes** | `(entitySet: string, key: Row) => Promise&lt;Row \| undefined>` | Reads one entity (all properties) within the data scope, or undefined. For a draft-enabled entity set a key without IsActiveEntity means the version being changed: the draft when `draft` is true, else the active entity. |
+| `change` | **yes** | `(entitySet: string, key: Row, changes: Row) => Promise&lt;void>` | Changes properties of another entity, e.g. the totals of the parent after an item changed: in a draft its draft (same rule for the key as `read`), else its table row. No hooks run; the ETag property counts up as for a PATCH. |
