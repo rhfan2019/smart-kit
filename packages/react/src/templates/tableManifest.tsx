@@ -52,6 +52,8 @@ export interface TableSettingsManifest {
   condensedTableLayout?: boolean;
   popinLayout?: $TableSettings['popinLayout'];
   isSearchable?: boolean;
+  /** What an empty table says, e.g. what to do next (smart-kit addition). */
+  noDataText?: string;
   readOnly?: boolean;
   ignoredFields?: string;
   enablePaste?: boolean;
@@ -101,6 +103,7 @@ export function tableSettingsOf(ts: TableSettingsManifest, o: { massEditGrouping
     condensedTableLayout: ts.condensedTableLayout,
     popinLayout: ts.popinLayout,
     isSearchable: ts.isSearchable,
+    noDataText: ts.noDataText,
     readOnly: ts.readOnly,
     ignoredFields: ts.ignoredFields,
     enablePaste: ts.enablePaste,

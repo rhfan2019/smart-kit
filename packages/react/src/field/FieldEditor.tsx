@@ -6,6 +6,7 @@
  */
 import { Autocomplete, Checkbox, Select, Textarea, TextInput } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
+import { calendarLocale } from '../util/calendarLocale';
 import { arrangeText, formatDate, valueListTextArrangement, type PropertyModel, type ValueListModel } from '@rhfan2019/smart-kit-core';
 import dayjs from 'dayjs';
 import { useRef, useState } from 'react';
@@ -66,7 +67,8 @@ function FixedValues(p: FieldEditorProps & { valueList: ValueListModel }) {
     return { value: code, label: labelOf(code, vl.descriptionProperty ? r[vl.descriptionProperty] : undefined) };
   });
   const current = p.value === null || p.value === undefined ? null : String(p.value);
-  if (current && !data.some((d) => d.value === current)) data.unshift({ value: current, label: current });
+  // until the list is read (or when the value is not in it) the row's own text names the value, never its key
+  if (current && !data.some((d) => d.value === current)) data.unshift({ value: current, label: p.displayValue ?? current });
   return (
     <Select
       id={p.id} data={data} value={current} onChange={(v) => p.onChange?.(v)} label={p.showLabel ? p.label : undefined}
@@ -178,6 +180,7 @@ export function FieldEditor(p: FieldEditorProps) {
     return (
       <DateInput
         {...common} value={d} valueFormat={(v) => formatDate(v, intlLocale)} dateParser={(v) => parseLocalDate(v, intlLocale)} clearable={!p.required}
+        locale={calendarLocale(intlLocale)}
         placeholder={prop.placeholder}
         onChange={(v) => p.onChange?.(v ? dayjs(v).format('YYYY-MM-DD') : null)}
         data-sk-editor="date"

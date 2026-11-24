@@ -7641,9 +7641,9 @@ export type QuickView$AfterCloseEvent = QuickView$BeforeCloseEvent;
 | Member | Required | Type | Description |
 | --- | --- | --- | --- |
 | `isTopPage` | **yes** | `boolean` | Whether the page navigated to is the first page. |
+| `to` | **yes** | `$QuickViewPageSettings` | The settings of the page navigated to. |
 | `from` | **yes** | `$QuickViewPageSettings` | The settings of the page navigated from. |
 | `fromId` | **yes** | `string` |  |
-| `to` | **yes** | `$QuickViewPageSettings` | The settings of the page navigated to. |
 | `toId` | **yes** | `string` |  |
 | `firstTime` | **yes** | `boolean` |  |
 | `isTo` | **yes** | `boolean` |  |
@@ -13439,6 +13439,7 @@ Settings of sap.fe.macros.Table (docs/26b; defaults in "实际默认值（源码
 | `disableCopyToClipboard` |  | `boolean` | Hides "Copy" of the selected rows to the clipboard. Default false. |
 | `readOnly` |  | `boolean` | Display only: no create, no delete in sub-tables. Default for sub-tables: true (the parent is not in edit mode). |
 | `isSearchable` |  | `boolean` | Search field in the toolbar (when the service can search). Default: no search field. |
+| `noDataText` |  | `string` | What the table says when it has no rows and nothing filters it (smart-kit addition): the next step. |
 | `selectionMode` |  | `'None' \| 'Single' \| 'Multi' \| 'Auto' \| 'ForceMulti' \| 'ForceSingle'` | "None", "Single", "Multi"; "Auto", "ForceMulti" are "Multi", "ForceSingle" is "Single". Default "Multi". |
 | `enableSelectAll` |  | `boolean` | "Select all" check box in tables that hold all rows (responsive, sub-tables); false hides it. |
 | `threshold` |  | `number` | Rows per request when growing (sub-tables and responsive tables); default 10 for the first, 20 for each further page. |
@@ -13595,6 +13596,7 @@ sap.fe.macros.Table: annotation-driven table (`contextPath`, `metaPath`, docs/30
 | `disableCopyToClipboard` |  | `boolean` | Hides "Copy" of the selected rows to the clipboard. Default false. |
 | `readOnly` |  | `boolean` | Display only: no create, no delete in sub-tables. Default for sub-tables: true (the parent is not in edit mode). |
 | `isSearchable` |  | `boolean` | Search field in the toolbar (when the service can search). Default: no search field. |
+| `noDataText` |  | `string` | What the table says when it has no rows and nothing filters it (smart-kit addition): the next step. |
 | `selectionMode` |  | `'None' \| 'Single' \| 'Multi' \| 'Auto' \| 'ForceMulti' \| 'ForceSingle'` | "None", "Single", "Multi"; "Auto", "ForceMulti" are "Multi", "ForceSingle" is "Single". Default "Multi". |
 | `enableSelectAll` |  | `boolean` | "Select all" check box in tables that hold all rows (responsive, sub-tables); false hides it. |
 | `threshold` |  | `number` | Rows per request when growing (sub-tables and responsive tables); default 10 for the first, 20 for each further page. |
@@ -13839,6 +13841,7 @@ Settings of sap.fe.macros.TreeTable: those of `Table` plus the hierarchy.
 | `disableCopyToClipboard` |  | `boolean` | Hides "Copy" of the selected rows to the clipboard. Default false. |
 | `readOnly` |  | `boolean` | Display only: no create, no delete in sub-tables. Default for sub-tables: true (the parent is not in edit mode). |
 | `isSearchable` |  | `boolean` | Search field in the toolbar (when the service can search). Default: no search field. |
+| `noDataText` |  | `string` | What the table says when it has no rows and nothing filters it (smart-kit addition): the next step. |
 | `selectionMode` |  | `'None' \| 'Single' \| 'Multi' \| 'Auto' \| 'ForceMulti' \| 'ForceSingle'` | "None", "Single", "Multi"; "Auto", "ForceMulti" are "Multi", "ForceSingle" is "Single". Default "Multi". |
 | `enableSelectAll` |  | `boolean` | "Select all" check box in tables that hold all rows (responsive, sub-tables); false hides it. |
 | `threshold` |  | `number` | Rows per request when growing (sub-tables and responsive tables); default 10 for the first, 20 for each further page. |
@@ -13935,6 +13938,7 @@ sap.fe.macros.TreeTable: the recursive hierarchy of the entity type (Aggregation
 | `disableCopyToClipboard` |  | `boolean` | Hides "Copy" of the selected rows to the clipboard. Default false. |
 | `readOnly` |  | `boolean` | Display only: no create, no delete in sub-tables. Default for sub-tables: true (the parent is not in edit mode). |
 | `isSearchable` |  | `boolean` | Search field in the toolbar (when the service can search). Default: no search field. |
+| `noDataText` |  | `string` | What the table says when it has no rows and nothing filters it (smart-kit addition): the next step. |
 | `selectionMode` |  | `'None' \| 'Single' \| 'Multi' \| 'Auto' \| 'ForceMulti' \| 'ForceSingle'` | "None", "Single", "Multi"; "Auto", "ForceMulti" are "Multi", "ForceSingle" is "Single". Default "Multi". |
 | `enableSelectAll` |  | `boolean` | "Select all" check box in tables that hold all rows (responsive, sub-tables); false hides it. |
 | `threshold` |  | `number` | Rows per request when growing (sub-tables and responsive tables); default 10 for the first, 20 for each further page. |
@@ -14304,6 +14308,7 @@ A custom header action of the page (`content › header › actions`, FE getHead
 | `popinLayout` |  | `'Block' \| 'GridLarge' \| 'GridSmall'` |  |
 | `threshold` |  | `number` | Rows per request: UI.PresentationVariant/MaxItems, else 200 (TreeTable), 100 (GridTable, AnalyticalTable), 30 (FE getThreshold). |
 | `isSearchable` |  | `boolean` | Default: Capabilities.SearchRestrictions/Searchable; analytical tables: ApplySupported with "search". |
+| `noDataText` |  | `string` | What an empty table says, e.g. what to do next (smart-kit addition). |
 | `readOnly` |  | `boolean` |  |
 | `ignoredFields` |  | `string` | Comma-separated properties whose columns are left out. |
 | `hierarchyQualifier` |  | `string` | Tree tables: qualifier of Aggregation.RecursiveHierarchy (default: the type's first hierarchy pair). |
@@ -14724,6 +14729,7 @@ export type TableManifestColumn = $ManifestColumnSettings;
 | `threshold` |  | `number` | Rows per request (object page navigation tables: 10). |
 | `scrollThreshold` |  | `number` | Non-responsive tables. |
 | `isSearchable` |  | `boolean` | Search field (default by SearchRestrictions). |
+| `noDataText` |  | `string` | What an empty table says, e.g. what to do next (smart-kit addition; FE has only the generic texts). |
 | `readOnly` |  | `boolean` | Read only also while editing. |
 | `ignoredFields` |  | `string` | Comma-separated properties whose columns are left out. |
 | `enablePaste` |  | `boolean` | Ctrl+V on the table creates rows from the pasted lines while editing (object page: true). |

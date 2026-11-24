@@ -6,6 +6,7 @@
  */
 import { ActionIcon, Select, TagsInput } from '@mantine/core';
 import { DateInput, DatePickerInput } from '@mantine/dates';
+import { calendarLocale } from '../util/calendarLocale';
 import {
   arrangeText, conditionAllowed, filterExpressionRules, getProperty, isComplete, isRelativeDateOperator, valueListTextArrangement,
   type Condition, type PropertyModel, type TextArrangement,
@@ -153,7 +154,7 @@ export function ConditionInput(p: ConditionInputProps) {
     // Edm.Date: FE's single-value semantic dates (today, first day of this month …, getSingleValueDateOperations)
     return (
       <DateInput
-        {...common} clearable value={v ? String(v).slice(0, 10) : null} valueFormat={t('filterBar.dateFormat')} locale={intlLocale.slice(0, 2)}
+        {...common} clearable value={v ? String(v).slice(0, 10) : null} valueFormat={t('filterBar.dateFormat')} locale={calendarLocale(intlLocale)}
         leftSection={relativeOps.length && !p.disabled ? <RelativeDateButton operators={relativeOps} onPick={(c) => p.onChange([c])} /> : undefined}
         leftSectionPointerEvents="all"
         onChange={(d) => p.onChange(d ? [{ operator: 'EQ', values: [dayjs(d).format('YYYY-MM-DD')] }] : [])}
@@ -184,7 +185,7 @@ export function ConditionInput(p: ConditionInputProps) {
         value={pending ?? range}
         // Explicit per-language format: dayjs's localized tokens ("ll") need a plugin and would show literally.
         valueFormat={t('filterBar.dateFormat')}
-        locale={intlLocale.slice(0, 2)}
+        locale={calendarLocale(intlLocale)}
         onChange={(v) => {
           const [a, b] = v as [string | null, string | null];
           if (a && !b) { setPending([a, null]); return; }

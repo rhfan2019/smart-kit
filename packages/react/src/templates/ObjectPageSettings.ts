@@ -228,6 +228,8 @@ export interface TableManifestSettingsConfiguration {
   scrollThreshold?: number;
   /** Search field (default by SearchRestrictions). */
   isSearchable?: boolean;
+  /** What an empty table says, e.g. what to do next (smart-kit addition; FE has only the generic texts). */
+  noDataText?: string;
   /** Read only also while editing. */
   readOnly?: boolean;
   /** Comma-separated properties whose columns are left out. */

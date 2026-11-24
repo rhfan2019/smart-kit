@@ -5,7 +5,7 @@
  */
 import { Avatar, Progress, Rating } from '@mantine/core';
 import { arrangeText, createMessage, formatNumber, resolvePath, type FieldModel, type MetaModel, type PropertyModel, type Row, type TextArrangement } from '@rhfan2019/smart-kit-core';
-import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, MinusCircle, XCircle } from 'lucide-react';
 import { useCallback, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { MicroChartDrawing as MicroChart } from '../chart/MicroChart';
 import type { Size } from '../chart/microCore';
@@ -158,6 +158,9 @@ export function CriticalityIcon({ criticality }: { criticality: number }) {
   if (criticality === 2) return <AlertTriangle className="sk-icon" aria-hidden />;
   if (criticality === 3) return <CheckCircle2 className="sk-icon" aria-hidden />;
   if (criticality === 5) return <Info className="sk-icon" aria-hidden />;
+  // Neutral (ended, disabled): an icon too, so a status column does not mix icons with bare words (smart-kit
+  // addition; FE shows Neutral without an icon). A value without criticality has none.
+  if (criticality === 0) return <MinusCircle className="sk-icon" aria-hidden />;
   return null;
 }
 

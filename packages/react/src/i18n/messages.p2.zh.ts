@@ -26,8 +26,8 @@ export const p2zh: { [K in keyof typeof p2en]: string } = {
   'actions.confirmTitle': '确认',
   // FE C_OPERATIONS_ACTION_PARAMETER_DIALOG_MISSING_MANDATORY_MSG (ActionRuntime validateProperties)
   'actions.parameterMissing': '输入 "{field}" 的值。',
-  'delete.confirmObjectInfo': '是否删除 {title} "{description}"？',
-  'delete.confirmObjectTitle': '是否删除 {title}？',
+  'delete.confirmObjectInfo': '是否删除{type}“{title}”（{description}）？',
+  'delete.confirmObjectTitle': '是否删除{type}“{title}”？',
   'delete.confirmSingular': '是否删除此项？',
   'delete.confirmPlural': '是否删除所选项？',
   'delete.someRestricted': '所选 {total} 项中有 {count} 项有删除限制，无法删除。',

@@ -18,7 +18,7 @@ const sameSource = (a: QuerySource, b: QuerySource) =>
   'entitySet' in a ? 'entitySet' in b && a.entitySet === b.entitySet : 'parent' in b && a.parent === b.parent && a.navigation === b.navigation;
 
 type Entry =
-  | { kind: 'create'; id: string; target: QuerySource; row: Row }
+  | { kind: 'create'; id: string; target: QuerySource; row: Row; display?: Row }
   | { kind: 'update'; path: EntityPath; patch: Row; etag?: string }
   | { kind: 'remove'; path: EntityPath; etag?: string };
 
@@ -50,10 +50,13 @@ export class PendingChanges {
     return this.entries.length;
   }
 
-  /** Keeps a new row of `target`; returns the id that stands for its path. */
-  create(target: QuerySource, row: Row): string {
+  /**
+   * Keeps a new row of `target`; returns the id that stands for its path. `display` holds values only shown with the row
+   * (the texts of its keys), never sent.
+   */
+  create(target: QuerySource, row: Row, display?: Row): string {
     const id = `$transient:${++this.next}`;
-    this.entries.push({ kind: 'create', id, target, row: { ...row } });
+    this.entries.push({ kind: 'create', id, target, row: { ...row }, ...(display ? { display: { ...display } } : {}) });
     this.changed();
     return id;
   }
@@ -86,7 +89,7 @@ export class PendingChanges {
     const patches = new Map(this.entries.filter((e) => e.kind === 'update').map((e) => [(e as { path: string }).path, (e as { patch: Row }).patch]));
     const kept = rows.filter((r) => !removed.has(pathOf(r)));
     const out = kept.map((r) => (patches.has(pathOf(r)) ? { ...r, ...patches.get(pathOf(r)) } : r));
-    const created = this.entries.filter((e): e is Extract<Entry, { kind: 'create' }> => e.kind === 'create' && sameSource(e.target, source)).map((e) => ({ ...e.row, [TRANSIENT]: true, [TRANSIENT_ID]: e.id }));
+    const created = this.entries.filter((e): e is Extract<Entry, { kind: 'create' }> => e.kind === 'create' && sameSource(e.target, source)).map((e) => ({ ...e.display, ...e.row, [TRANSIENT]: true, [TRANSIENT_ID]: e.id }));
     return { rows: opts.createAtEnd ? [...out, ...created] : [...created.reverse(), ...out], added: created.length, removed: rows.length - kept.length };
   }
 

@@ -4,6 +4,7 @@
  */
 import { ActionIcon, Button, Group, NumberInput, Popover, Radio, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { DatePicker, TimeInput } from '@mantine/dates';
+import { calendarLocale } from '../../util/calendarLocale';
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useId, useImperativeHandle, useMemo, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import type { MessageKey } from '../../i18n/messages.en';
@@ -327,7 +328,6 @@ function DetailPage(p: {
   onBack(): void; onApply(v: DynamicDateRangeValue): void; onCancel(): void;
 }) {
   const { t, intlLocale } = p.ctx;
-  const { locale } = useControlLocale();
   const { entry } = p;
   const init = p.value?.values ?? [];
   const d0 = asDate(init[0]);
@@ -397,9 +397,9 @@ function DetailPage(p: {
       {entry.kind === 'todayfromto' && <>{number(t('ctl.ddr.daysBefore'), n1, setN1, 0)}{number(t('ctl.ddr.daysAfter'), n2, setN2, 0)}</>}
       {entry.kind === 'month' && monthGrid}
       {entry.kind === 'monthinyear' && <>{monthGrid}{number(t('ctl.ddr.year'), n2, setN2)}</>}
-      {(entry.kind === 'date' || entry.kind === 'datetime') && <DatePicker locale={locale} value={day} onChange={setDay} defaultDate={day ?? undefined} />}
+      {(entry.kind === 'date' || entry.kind === 'datetime') && <DatePicker locale={calendarLocale(intlLocale)} value={day} onChange={setDay} defaultDate={day ?? undefined} />}
       {(entry.kind === 'daterange' || entry.kind === 'datetimerange') && (
-        <DatePicker locale={locale} type="range" allowSingleDateInRange value={range} onChange={(v) => setRange(v as [string | null, string | null])} defaultDate={range[0] ?? undefined} />
+        <DatePicker locale={calendarLocale(intlLocale)} type="range" allowSingleDateInRange value={range} onChange={(v) => setRange(v as [string | null, string | null])} defaultDate={range[0] ?? undefined} />
       )}
       {entry.kind === 'datetime' && <TimeInput label={t('ctl.ddr.time')} value={time1} onChange={(e) => setTime1(e.currentTarget.value)} />}
       {entry.kind === 'datetimerange' && (

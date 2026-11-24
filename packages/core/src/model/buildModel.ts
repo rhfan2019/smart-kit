@@ -1391,7 +1391,9 @@ function tableFor(typeName: string, navigation: string, ctx: UiContext, qualifie
   const semanticKey = ((ctx.raw[target]?.annotations?.Common?.SemanticKey ?? []) as unknown[]).map(pathOf).filter(Boolean) as string[];
   const records = tui[qualifier ? `LineItem#${qualifier}` : 'LineItem'];
   const columns = records ? buildFields(records, target, ctx, `${target}@UI.LineItem`, semanticKey) : deriveColumns(ctx.entityTypes[target]!, ctx.entityTypes);
-  const { presentation } = presentationFrom(tui.PresentationVariant);
+  // The presentation of this sub-table (PresentationVariant#Q of its line item's qualifier, smart-kit addition: FE
+  // reads it when the facet targets the PresentationVariant), else the type's own.
+  const { presentation } = presentationFrom((qualifier && tui[`PresentationVariant#${qualifier}`]) || tui.PresentationVariant);
   return { kind: 'table', navigation, targetType: target, columns, presentation };
 }
 

@@ -350,6 +350,8 @@ export interface $ManifestTableSettings {
   threshold?: number;
   /** Default: Capabilities.SearchRestrictions/Searchable; analytical tables: ApplySupported with "search". */
   isSearchable?: boolean;
+  /** What an empty table says, e.g. what to do next (smart-kit addition). */
+  noDataText?: string;
   readOnly?: boolean;
   /** Comma-separated properties whose columns are left out. */
   ignoredFields?: string;

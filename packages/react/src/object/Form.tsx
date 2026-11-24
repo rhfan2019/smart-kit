@@ -115,7 +115,8 @@ export function formGroupsOf(model: MetaModel, typeName: string, metaPath: strin
  */
 function emptyInForm(model: FieldModel, prop: PropertyModel | undefined, row: Row | undefined): boolean {
   const empty = (v: unknown) => v === undefined || v === null || v === '';
-  if (model.kind === 'field') return Boolean(model.path) && prop?.edmType !== 'Edm.Stream' && empty(getPath(row, model.path!));
+  // a value without a key can still have a text (Common.Text: "继承上级：Asia/Shanghai"): that text is shown
+  if (model.kind === 'field') return Boolean(model.path) && prop?.edmType !== 'Edm.Stream' && empty(getPath(row, model.path!)) && !(prop?.text && !empty(getPath(row, prop.text)));
   if (model.kind === 'dataPoint') return model.dataPoint?.visualization === 'Number' && empty(getPath(row, model.dataPoint.value));
   if (model.kind === 'contact') return Boolean(model.contact?.fn) && empty(resolveRef(row, model.contact!.fn));
   return false;

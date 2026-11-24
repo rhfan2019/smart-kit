@@ -73,8 +73,8 @@ describe('UI-016 ① empty sub-table', () => {
     await waitFor(() => expect(noData()).toHaveLength(1));
     const n = noData()[0]!;
     expect(n.closest('.sk-table__body')).not.toBeNull();
-    expect(n.querySelector('h2, h3, h4, h5, h6, [role="heading"]')?.textContent).toBe('还没有任何条目');
-    expect(n.textContent).toBe('还没有任何条目如果有，将会在此处看到。');
+    expect(n.querySelector('h2, h3, h4, h5, h6, [role="heading"]')?.textContent).toBe('还没有内容');
+    expect(n.textContent).toBe('还没有内容新加的条目会显示在这里。');
     expect(n.textContent).not.toContain('暂无数据');
   });
   it('UI-016 a responsive sub-table shows the no-data text as a row of its body (sap.m.Table sapMListNoData)', async () => {

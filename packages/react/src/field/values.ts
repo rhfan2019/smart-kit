@@ -80,7 +80,8 @@ export function fieldValue(ctx: ValueContext, field: FieldModel, row: Row | unde
   if (prop?.text) {
     const text = getPath(row, sibling(path, prop.text));
     if (text !== undefined && text !== null && text !== '') {
-      display = arrangeText(formatted, String(text), prop.textArrangement);
+      // no value but a text: the text alone (arranging it with an empty value would show "text ()")
+      display = formatted === '' ? String(text) : arrangeText(formatted, String(text), prop.textArrangement);
     }
   }
   const critRef = field.kind === 'dataPoint' ? field.dataPoint!.criticality : field.criticality;

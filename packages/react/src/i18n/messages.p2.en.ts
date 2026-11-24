@@ -24,8 +24,8 @@ export const p2en = {
   'actions.confirmTitle': 'Confirmation',
   // FE C_OPERATIONS_ACTION_PARAMETER_DIALOG_MISSING_MANDATORY_MSG (ActionRuntime validateProperties)
   'actions.parameterMissing': 'Enter a value for "{field}".',
-  'delete.confirmObjectInfo': 'Delete object {title} "{description}"?',
-  'delete.confirmObjectTitle': 'Delete object {title}?',
+  'delete.confirmObjectInfo': 'Delete {type} {title} "{description}"?',
+  'delete.confirmObjectTitle': 'Delete {type} {title}?',
   'delete.confirmSingular': 'Delete this object?',
   'delete.confirmPlural': 'Delete the selected objects?',
   'delete.someRestricted': '{count} out of {total} selected objects have delete restrictions, so they cannot be deleted.',

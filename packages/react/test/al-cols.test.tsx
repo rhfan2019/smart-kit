@@ -100,7 +100,7 @@ describe('AL-10 AL-12 toolbar actions (docs/29 §5 动作, DV-FE-04)', () => {
     const [first] = await rows();
     fireEvent.click(within(first!).getAllByRole('checkbox')[0]!);
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    expect(await screen.findByText(/^Delete object Item \d+ "P\d+"\?$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Delete \S+ Item \d+ "P\d+"\?$/)).toBeInTheDocument();
   });
 
   it('AL-12 cols5 the delete confirmation with restricted rows uses FE\'s singular / plural texts (FE DeleteHelper)', async () => {

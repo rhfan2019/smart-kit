@@ -476,6 +476,8 @@ export interface $TableSettings {
   readOnly?: boolean;
   /** Search field in the toolbar (when the service can search). Default: no search field. */
   isSearchable?: boolean;
+  /** What the table says when it has no rows and nothing filters it (smart-kit addition): the next step. */
+  noDataText?: string;
   /** "None", "Single", "Multi"; "Auto", "ForceMulti" are "Multi", "ForceSingle" is "Single". Default "Multi". */
   selectionMode?: 'None' | 'Single' | 'Multi' | 'Auto' | 'ForceMulti' | 'ForceSingle';
   /** "Select all" check box in tables that hold all rows (responsive, sub-tables); false hides it. */
@@ -976,7 +978,9 @@ function ToolbarPart({ children, before }: { children?: ReactNode; before?: Reac
 function resolveMetaPath(ui: { lineItems: Record<string, FieldModel[]>; views: { id: string; lineItem: FieldModel[]; presentation: PresentationModel }[]; presentationVariants: Record<string, { presentation: PresentationModel; lineItemQualifier?: string }> }, metaPath: string | undefined): { lineItem?: FieldModel[]; presentation?: PresentationModel } {
   if (!metaPath) return {};
   const { term, qualifier } = parseAnnotationPath(metaPath);
-  if (term === 'LineItem') return { lineItem: ui.lineItems[qualifier] };
+  // a qualified line item with a PresentationVariant of the same qualifier (a sub-table's grouping or sort): its
+  // presentation (smart-kit addition; FE reads it when the facet targets the PresentationVariant)
+  if (term === 'LineItem') return { lineItem: ui.lineItems[qualifier], ...(qualifier && ui.presentationVariants[qualifier] ? { presentation: ui.presentationVariants[qualifier]!.presentation } : {}) };
   if (term === 'SelectionPresentationVariant') {
     const v = ui.views.find((x) => x.id === qualifier);
     return v ? { lineItem: v.lineItem, presentation: v.presentation } : {};
@@ -1751,10 +1755,31 @@ function TableCore(p: CoreSettings) {
   const dialogFields = p.creationMode?.creationFields
     ? p.creationMode.creationFields.split(',').map((x) => x.trim()).filter((x) => type.properties[x]).map((x): FieldModel => lineItem.find((f) => f.kind === 'field' && f.path === x) ?? { id: `DataField::${x}`, kind: 'field', path: x, label: type.properties[x]!.label, criticalityIcon: true, isSemanticKey: false })
     : createFields(model, info.typeName, lineItem);
+  /**
+   * The texts of the keys chosen in the dialog (Common.Text of a property with a value list): a transient row has none
+   * until Save, and would show the key (a UUID) instead of the name (smart-kit addition).
+   */
+  const textsOf = async (values: Row): Promise<Row> => {
+    const out: Row = {};
+    await Promise.all(Object.entries(values).map(async ([name, v]) => {
+      const prop = type.properties[name];
+      const vl = prop?.valueList;
+      if (!prop?.text || prop.text.includes('/') || !vl?.descriptionProperty || v === null || v === undefined || v === '' || values[prop.text] !== undefined) return;
+      try {
+        const r = await service.dataProvider.query({
+          source: { entitySet: vl.collectionPath }, select: [vl.keyProperty, vl.descriptionProperty], expand: [], orderBy: [], top: 1, count: false,
+          filters: { [vl.keyProperty]: [{ operator: 'EQ', values: [v] }] },
+        });
+        const text = r.rows[0]?.[vl.descriptionProperty];
+        if (text !== undefined && text !== null) out[prop.text] = text;
+      } catch { /* the key stays shown */ }
+    }));
+    return out;
+  };
   const createChild = async (values: Row) => {
     if (pending) {
-      // a transient row, sent with Save
-      pending.create(source, values);
+      // a transient row, sent with Save (its texts only shown: Save sends what the dialog asked)
+      pending.create(source, values, await textsOf(values));
       setCreating(false);
       return;
     }
@@ -1779,7 +1804,9 @@ function TableCore(p: CoreSettings) {
       const text = (path: string | undefined) => { const v = path ? getPath(rows[0], path) : undefined; return v === undefined || v === null || v === '' ? undefined : String(v); };
       const title = text(ui.headerInfo.title);
       const description = ui.headerInfo.description !== ui.headerInfo.title ? text(ui.headerInfo.description) : undefined;
-      out.push(title && description ? t('delete.confirmObjectInfo', { title, description }) : title ? t('delete.confirmObjectTitle', { title }) : t('delete.confirmSingular'));
+      // the type says what goes (删除岗位分配“寻源专员”, not 删除“寻源专员” as if the position went)
+      const type = ui.headerInfo.typeName ?? '';
+      out.push(title && description ? t('delete.confirmObjectInfo', { title, description, type }) : title ? t('delete.confirmObjectTitle', { title, type }) : t('delete.confirmSingular'));
     } else out.push(t('delete.confirmPlural'));
     return out;
   };
@@ -2164,7 +2191,8 @@ function TableCore(p: CoreSettings) {
     obs.observe(el);
     return () => obs.disconnect();
   }, [scrollGrowing, list.rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const noDataText = !executed ? t('table.noData.start') : parent ? t('table.noData.empty') : t('table.noData.notFound');
+  const unfiltered = !Object.keys(filters).length && !effectiveSearch;
+  const noDataText = !executed ? t('table.noData.start') : p.noDataText && unfiltered ? p.noDataText : parent ? t('table.noData.empty') : t('table.noData.notFound');
   const noDataMode = p.modeForNoDataMessage ?? 'text';
   const illustrationSize = ({ Dot: 'ExtraSmall', Spot: 'Small', Scene: 'Large' } as Record<string, IllustratedMessageSize>)[noDataMode.slice(19)] ?? (noDataMode.slice(19) as IllustratedMessageSize);
   const noDataContent = p.noData ?? (noDataMode === 'text'
@@ -2172,7 +2200,7 @@ function TableCore(p: CoreSettings) {
     // FE setTableNoDataIllustratedMessage: a table without a filter bar and without filters or search shows NoEntries
     // with its own title and description (not a title that repeats the description)
     : executed && parent && !Object.keys(filters).length && !effectiveSearch
-      ? <IllustratedMessage illustrationType="NoEntries" illustrationSize={illustrationSize} title={t('table.noData.entriesTitle')} description={t('table.noData.entries')} />
+      ? <IllustratedMessage illustrationType="NoEntries" illustrationSize={illustrationSize} title={p.noDataText ?? t('table.noData.entriesTitle')} description={p.noDataText ? undefined : t('table.noData.entries')} enableDefaultTitleAndDescription={!p.noDataText} />
       : <IllustratedMessage illustrationType={!executed ? 'BeforeSearch' : Object.keys(filters).length || effectiveSearch ? 'NoFilterResults' : 'NoData'} illustrationSize={illustrationSize} description={noDataText} />);
 
   const onSortChanged = (e: SortChangedEvent) => {
@@ -2208,6 +2236,9 @@ function TableCore(p: CoreSettings) {
     ariaIndeterminate: t('table.aria.indeterminate'), ariaRowDeselect: t('table.aria.deselectRow'), ariaRowToggleSelection: t('table.aria.toggleRow'),
     ariaRowSelectAll: t('table.aria.toggleAll'), ariaRowSelectionDisabled: t('table.aria.selectionDisabled'), ariaHeaderSelection: t('table.aria.headerSelection'),
     ariaSortableColumn: t('table.aria.sortable'), ariaColumn: t('table.aria.column'),
+    // the paging panel AG Grid keeps in the page (hidden, but read by screen readers)
+    firstPage: t('table.paging.first'), previousPage: t('table.paging.previous'), nextPage: t('table.paging.next'), lastPage: t('table.paging.last'),
+    page: t('table.paging.page'), of: t('table.paging.of'), to: t('table.paging.to'), more: t('table.paging.more'),
   }), [t, noDataText]);
   const responsiveTable = responsive ? (
     <MTable
@@ -2235,7 +2266,8 @@ function TableCore(p: CoreSettings) {
       autoPopinMode
       fixedLayout={false}
       sticky={['ColumnHeaders']}
-      hiddenInPopin={own.details ? [] : ['None', 'Low', 'Medium', 'High']}
+      // sap.m.Table showDetails (MDC ResponsiveTableType): without details Low and Medium stay out, High pops in
+      hiddenInPopin={own.details ? [] : ['None', 'Low', 'Medium']}
       onPopinChanged={(e) => setHiddenCols([...e.visibleInPopin, ...e.hiddenInPopin].map((c) => c.id))}
       tree={isTree ? { nodeOf: tree.nodeOf, toggle: tree.toggle } : undefined}
       groupBy={groupBy ?? undefined}
