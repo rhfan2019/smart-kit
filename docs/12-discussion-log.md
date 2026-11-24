@@ -1069,3 +1069,12 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 | 13 | 子表行内新建是表格上方的表单 | **没做**：FE 的 Inline / InlineCreationRows 是表格里可编辑的空行，需要表格单元格可编辑，是单独的功能。 |
 
 **体积**：ListReport 140 → 142 KB（列宽算法）。**测试**：`column-width.test.ts`、`op-custom-section.test.tsx`；单元测试全部通过；页头溢出、行高、基线在示例里用浏览器量过。按用户要求没跑端到端测试。
+
+## D57 模板反馈：组织树表的“状态”“组织类型”列太宽（2026-11-23）
+
+**来源**：模板会话验证 63a5bc3：组织清单（树表）的“状态”“组织类型”约 270px，后面的列被挤出可视区（模板 M-11）。
+
+1. **原因**：两列都是 `TextOnly`，文本属性 `Name` 的 `MaxLength` 是 40。FE 的 `collectRelatedProperties`（`converters/annotations/DataField`）把带文本的列做成复合属性：`TextOnly` 只含文本属性，`TextFirst`/`TextLast` 含值和文本；mdc `PropertyHelper._calcColumnWidth` 把它们的宽度相加。MaxLength 40 的字符串按 `calcTypeWidth` 约 14.9rem，加内边距约 255px。**这是 FE 本来的结果**，D56 的实现与之一致。
+2. **曾经的误改**：一度改成只算列属性自己（编码），核对 FE 源码后撤回。
+3. **顺带修正**：单位按 mdc 加 2.5rem 间隙（原来量“EUR”的宽度），有 Criticality 时按 FE `_computeVisualSettingsForPropertyCriticality` 加 1rem。
+4. **给模板的建议**：列宽由文本属性的 MaxLength 决定。把代码表 `Name` 的 MaxLength 设成实际长度（10 约 100px），或在 `controlConfiguration` 的列上写 `width`（FE 的列宽设置），或用 `HTML5.CssDefaults/width`。

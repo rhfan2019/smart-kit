@@ -30,3 +30,11 @@ it('UI-016 the header counts as far as the content allows, fully with widthInclu
   const full = calcColumnWidth(content, 'A very long column header text', { truncateLabel: false });
   expect(full).toBeGreaterThan(truncated);
 });
+
+it('UI-016 a coded column shows its text: the text property counts (FE collectRelatedProperties), so its MaxLength sets the width', () => {
+  // TextOnly status with a Name of MaxLength 40: about 15rem, as in FE; MaxLength 10 keeps it narrow
+  const long = calcColumnWidth([calcTypeWidth({ edmType: 'Edm.String', maxLength: 40 }, 'zh-CN')], '状态');
+  const short = calcColumnWidth([calcTypeWidth({ edmType: 'Edm.String', maxLength: 10 }, 'zh-CN')], '状态');
+  expect(long).toBeGreaterThan(220);
+  expect(short).toBeLessThan(120);
+});

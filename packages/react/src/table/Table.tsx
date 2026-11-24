@@ -27,7 +27,7 @@ import { lazy, Suspense, useCallback, useContext, useEffect, useImperativeHandle
 import { actionPaths, isActionAvailable, useActionRunner, type ActionResult } from '../actions/useActionRunner';
 import { useService, useSmartKit, useText } from '../context/SmartKitProvider';
 import { usePendingChanges } from '../edit/pending';
-import { calcColumnWidth, calcTypeWidth, measureText } from './columnWidth';
+import { calcColumnWidth, calcTypeWidth } from './columnWidth';
 import type { TitleLevel } from '../controls/types';
 import { typedText } from '../i18n/text';
 import { CreateDialog, createFields, createWith, useEditStrategy } from '../edit/editing';
@@ -1890,24 +1890,29 @@ function TableCore(p: CoreSettings) {
       const base = defaultWidth(c.field, edmType);
       return withHeader ? Math.max(base, c.label.length * 8 + 48) : base;
     }
-    return calcColumnWidth(widths.values, c.label, { truncateLabel: !withHeader, headerGap: true, verticalArrangement: widths.vertical, treeColumn: isTree && visibleColumns[0] === c });
+    return calcColumnWidth(widths.values, c.label, { truncateLabel: !withHeader, headerGap: true, verticalArrangement: widths.vertical, gap: widths.gap, treeColumn: isTree && visibleColumns[0] === c });
   };
-  /** Widths (rem) of what a column shows: a value with its text (text arrangement) and unit, or the fields of a field group. */
-  const contentWidths = (f: FieldModel | undefined): { values: number[]; vertical?: boolean } | undefined => {
+  /**
+   * Widths (rem) of a column's values as FE and the mdc table count them: FE `collectRelatedProperties` makes a column
+   * with a text a complex property of the text (TextOnly) or of value and text (TextFirst, TextLast), whose widths the
+   * mdc PropertyHelper `_calcColumnWidth` adds up; TextSeparate counts the value only. A unit adds 2.5rem (mdc), a
+   * criticality 1rem (FE TableDelegate `_computeVisualSettingsForPropertyCriticality`).
+   */
+  const contentWidths = (f: FieldModel | undefined): { values: number[]; vertical?: boolean; gap?: number } | undefined => {
     if (!f) return undefined;
     const propOf = (path: string | undefined) => (path ? resolvePath(model.entityTypes, info.typeName, path).property : undefined);
+    const yesNo: [string, string] = [t('common.yes'), t('common.no')];
     const one = (path: string | undefined): number[] | undefined => {
       const prop = propOf(path);
       if (!prop) return undefined;
       const text = prop.text ? propOf(prop.text) : undefined;
+      const own = calcTypeWidth(prop, intlLocale, {}, yesNo);
+      if (!text) return [own];
       const arrangement = prop.textArrangement ?? 'TextFirst';
-      const own = calcTypeWidth(prop, intlLocale, {}, [t('common.yes'), t('common.no')]);
-      const out = !text ? [own] : arrangement === 'TextOnly' ? [calcTypeWidth(text, intlLocale)] : arrangement === 'TextSeparate' ? [own] : [calcTypeWidth(text, intlLocale), own];
-      // a unit or currency shown after the amount
-      if (prop.unit) out.push(measureText('EUR'));
-      return out;
+      return arrangement === 'TextOnly' ? [calcTypeWidth(text, intlLocale)] : arrangement === 'TextSeparate' ? [own] : [own, calcTypeWidth(text, intlLocale)];
     };
-    if (f.kind === 'field' && !f.action && !f.navigationPath) return one(f.path) ? { values: one(f.path)! } : undefined;
+    const gap = f.kind === 'field' ? (propOf(f.path)?.unit ? 2.5 : 0) + (f.criticality ? 1 : 0) : 0;
+    if (f.kind === 'field' && !f.action && !f.navigationPath) return one(f.path) ? { values: one(f.path)!, gap } : undefined;
     if (f.kind === 'fieldGroup') {
       const parts = (f.fields ?? []).map((x) => (x.kind === 'field' ? one(x.path) : undefined));
       return parts.every(Boolean) && parts.length ? { values: parts.map((x) => x!.reduce((a, b) => a + b + 0.5, -0.5)), vertical: true } : undefined;
