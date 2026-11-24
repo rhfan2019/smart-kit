@@ -1112,7 +1112,10 @@ function ListReportInner(p: $ListReportSettings) {
   // FE: the basic search follows the main table; an AnalyticalTable searches only with the `search` transformation
   const aggregation = model.entitySets[entitySet]?.capabilities.aggregation;
   const noSearch = tableType === 'AnalyticalTable' && Boolean(aggregation) && !aggregation!.transformations.includes('search');
-  const barState = viewPaths.size || noSearch ? { ...filter, fields: viewPaths.size ? filter.fields.filter((f) => !viewPaths.has(f)) : filter.fields, ...(noSearch ? { searchable: false } : {}) } : filter;
+  // a main table with its own search field (tableSettings.isSearchable, smart-kit addition): the search lives in the
+  // table's toolbar, always in view, not in the filter bar that the collapsed header hides
+  const searchInTable = ts.isSearchable === true;
+  const barState = viewPaths.size || noSearch || searchInTable ? { ...filter, fields: viewPaths.size ? filter.fields.filter((f) => !viewPaths.has(f)) : filter.fields, ...(noSearch || searchInTable ? { searchable: false } : {}) } : filter;
 
   const queryFor = (set: string, conditions: InitialCondition[] = []) => {
     const applied = navigationPending ? null : hideFilterBar ? { filters: {}, search: '' } : filter.applied;
