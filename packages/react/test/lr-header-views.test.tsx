@@ -5,12 +5,13 @@
  * - ListReportConverter getMultiViewsControl: one view is no IconTabBar; TableConverter: the table title is
  *   TypeNamePlural (not the view's title), and no row count when the views show their counts (showRowCount).
  */
-import { MantineProvider } from '@mantine/core';
+import { MantineProvider, TagsInput } from '@mantine/core';
 import { buildModel, MemoryPageStateStore, MemoryProvider, MemoryVariantStore, toQueryString, type QueryRequest, type Row, type VariantStore } from '@rhfan2019/smart-kit-core';
 import { fireEvent, render, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SmartKitProvider } from '../src/context/SmartKitProvider';
+import { useSilentDropdown } from '../src/filter/silentFocus';
 import { smartKitMantineTheme } from '../src/theme/mantine';
 import ListReport, { type $ListReportSettings } from '../src/v4/fe/templates/ListReport';
 
@@ -160,5 +161,43 @@ describe('D63 views (FE getMultiViewsControl, TableConverter header / showRowCou
     render(w.host(<LR views={{ ...VIEWS, showCounts: true }} controlConfiguration={{ [LINE_ITEM]: { tableSettings: { type: 'ResponsiveTable', header: 'Open orders' } } }} />));
     await shown(['o1', 'o2', 'o3']);
     expect(titles()).toEqual(['Open orders']);
+  });
+});
+
+describe('D63 silent initial focus (FE _focusSilent)', () => {
+  function Field() {
+    return <TagsInput label="Type" data={['Team', 'Department']} {...useSilentDropdown()} />;
+  }
+  const expanded = () => document.querySelector('input')!.getAttribute('aria-expanded');
+
+  it('a focus with data-sk-silent-focus keeps the list closed; the user\'s focus opens it', async () => {
+    render(<MantineProvider theme={smartKitMantineTheme}><Field /><button type="button">other</button></MantineProvider>);
+    const input = document.querySelector<HTMLInputElement>('input')!;
+    input.dataset.skSilentFocus = '';
+    input.focus();
+    delete input.dataset.skSilentFocus;
+    await new Promise((r) => setTimeout(r, 50));
+    expect(document.activeElement).toBe(input);
+    expect(expanded()).toBe('false');
+    document.querySelector<HTMLButtonElement>('button')!.focus();
+    input.focus();
+    await waitFor(() => expect(expanded()).toBe('true'));
+  });
+
+  it('the list report focuses the filter field silently', async () => {
+    pointer(true);
+    const silent: boolean[] = [];
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, o?: FocusOptions) {
+      if (this.closest('[data-sk-filter]')) silent.push(this.dataset.skSilentFocus !== undefined);
+      focus.call(this, o);
+    });
+    const w = world();
+    render(w.host(<LR />));
+    await shown(['o1', 'o2', 'o3']);
+    await waitFor(() => expect(document.activeElement?.closest('[data-sk-filter]')).not.toBeNull());
+    expect(silent.length).toBeGreaterThan(0);
+    expect(silent.every(Boolean)).toBe(true);
+    expect(document.activeElement?.hasAttribute('data-sk-silent-focus')).toBe(false);
   });
 });

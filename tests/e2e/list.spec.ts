@@ -337,6 +337,20 @@ test.describe('list report: purchase orders', () => {
     await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.skGo !== undefined)).toBe(true);
   });
 
+  test('AC-LR-14 the initial focus does not open the field\'s suggestions (FE _focusSilent)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, '/contacts');
+    const input = filterInput(page, 'ContactID');
+    await expect(input).toBeFocused();
+    await page.waitForTimeout(300);
+    await expect(input).toHaveAttribute('aria-expanded', 'false');
+    // the user's focus still opens it
+    await page.getByRole('button', { name: 'Collapse Header' }).click();
+    await showFilters(page);
+    await input.click();
+    await expect(input).toHaveAttribute('aria-expanded', 'true');
+  });
+
   test('AC-LR-15 cell types from annotations', async ({ page }) => {
     await open(page, MANUAL);
     const t = await waitForRows(page, 'PurchaseOrders');

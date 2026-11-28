@@ -1147,4 +1147,6 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 
 **没做**：手机上每次查询后按 `initialLoad` 收起 / 展开（FE `onSearch` 的 `Device.system.phone` 分支）和变体切换后有空必填字段时展开页头；PostgreSQL 配置下的 E2E（`tests/e2e/pg/postgres.spec.ts` 同样改了点开页头的步骤）这次没跑。`npm run verify:pack` 发现一个 D59 起就有的问题：`dist/util/calendarLocale.js` 导入 `dayjs/locale/zh-cn` 没带 `.js`，在 Node 里直接导入 smart-kit 会报 `ERR_MODULE_NOT_FOUND`（浏览器打包不受影响），另行修。
 
+**补充（消费方实测 0.6.0-dev.1 后）**：初始焦点放进第一个筛选字段（Mantine TagsInput）时，字段一获得焦点就打开下拉，选项的弹出层盖住了“折叠页头”按钮。FE 用 `_focusSilent` 设初始焦点（“the silent attribute suppresses typeahead opening”），只放焦点、不打开值帮助或建议。改为同样：列表页设初始焦点时给字段加 `data-sk-silent-focus`，`ConditionInput` 的 TagsInput 和可搜索的 Select 用受控下拉（`filter/silentFocus.ts` 的 `useSilentDropdown`），带这个标记的那次 focus 不打开下拉，用户点击或 Tab 进入仍照常打开。测试：单元 2 条（去掉修复后都失败），E2E AC-LR-14 加一条（390×844，`/contacts` 首个字段 ContactID：修复前 `aria-expanded` 为 true，修复后 false，点击仍打开）。版本 `0.6.0-dev.2`。
+
 **版本**：四个包升到 `0.6.0-dev.1`，本地打 tgz 给消费方联调（不发 npm；待发的 changesets 都是 minor，正式发版时是 0.6.0）。

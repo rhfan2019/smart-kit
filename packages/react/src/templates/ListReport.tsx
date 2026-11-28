@@ -1096,7 +1096,14 @@ function ListReportInner(p: $ListReportSettings) {
         else if (initialLoad === 'Enabled') target = firstField();
         target ??= root.querySelector<HTMLElement>('[data-sk-go]') ?? firstField();
       } else target = root.querySelector<HTMLElement>('.ag-row[row-index="0"] [role="gridcell"], tr[data-sk-row] [data-sk-cell]');
-      if (target) { target.focus(); focusedWith ??= expanded; }
+      // FE _focusSilent: a filter field gets the focus without opening its suggestions
+      if (target) {
+        // data-sk-silent-focus: the field's useSilentDropdown (filter/silentFocus) keeps its list closed
+        if (expanded) target.dataset.skSilentFocus = '';
+        target.focus();
+        delete target.dataset.skSilentFocus;
+        focusedWith ??= expanded;
+      }
     }, 100);
     return () => {
       clearInterval(h);

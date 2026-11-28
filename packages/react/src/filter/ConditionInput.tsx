@@ -5,6 +5,7 @@
  * UI.TextArrangement (TextOnly: the text alone; TextSeparate is shown like TextFirst here).
  */
 import { ActionIcon, Select, TagsInput } from '@mantine/core';
+import { useSilentDropdown } from './silentFocus';
 import { DateInput, DatePickerInput } from '@mantine/dates';
 import { calendarLocale } from '../util/calendarLocale';
 import {
@@ -95,6 +96,8 @@ export function ConditionInput(p: ConditionInputProps) {
   const [typedValues, setTypedValues] = useState<ReadonlySet<string>>(() => new Set());
   const fixed = useValueList(vl, { top: 200, enabled: Boolean(vl?.fixedValues) && (used || needsText), filters: source?.filters }, p.service);
   const use = () => setUsed(true);
+  // the initial focus of the page does not open the list (FE _focusSilent)
+  const dropdown = useSilentDropdown({ onFocus: use, onDropdownOpen: use });
   // type-ahead after a short pause in typing, as the mdc field's delayed suggestion request
   const [typedNow, setTypedNow] = useState('');
   useEffect(() => { const h = setTimeout(() => setTypedNow(typed), 300); return () => clearTimeout(h); }, [typed]);
@@ -141,7 +144,7 @@ export function ConditionInput(p: ConditionInputProps) {
     const data = described.map((d) => ({ value: d.key, label: valueLabel(d) }));
     return (
       <Select
-        {...common} clearable searchable data={data} value={v === undefined ? null : String(v)} data-sk-single-select onFocus={use} onDropdownOpen={use}
+        {...common} clearable searchable data={data} value={v === undefined ? null : String(v)} data-sk-single-select {...dropdown}
         onChange={(val) => {
           const d = described.find((x) => x.key === val);
           p.onChange(val === null ? [] : [{ operator: 'EQ', values: [val], text: d?.text }]);
@@ -218,8 +221,7 @@ export function ConditionInput(p: ConditionInputProps) {
       value={tokens}
       searchValue={typed}
       onSearchChange={setTyped}
-      onFocus={use}
-      onDropdownOpen={use}
+      {...dropdown}
       data={rules.operators.includes('EQ') ? suggestions.map(suggestionLabel).filter((l) => !tokens.includes(l)) : []}
       // one condition (SingleValue, SingleRange): a new value replaces the old one (FE maxConditions 1)
       acceptValueOnBlur
