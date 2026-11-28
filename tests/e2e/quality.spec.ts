@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { open, resetServer, table, waitForRows } from './helpers';
+import { open, resetServer, showFilters, table, waitForRows } from './helpers';
 
 const poPath = `/purchasing/object?path=${encodeURIComponent("PurchaseOrders('4500000001')")}`;
 
@@ -81,7 +81,7 @@ test('AC-I18N-01 English has no Chinese; Chinese has no English library texts', 
   }
   await open(page, '/po', { lang: 'zh' });
   await waitForRows(page, 'PurchaseOrders');
-  await page.getByRole('button', { name: '展开页头' }).click();
+  await expect(page.locator('.sk-dynamic-page__header')).toBeVisible(); // expanded on start (D63)
   const zh = await visibleText();
   for (const english of ['Expand Header', 'Collapse Header', 'Pin Header', 'Adapt Filters', 'Standard', 'Purchase Orders', 'Search', 'Settings']) expect(zh).not.toContain(english);
   expect(zh).toMatch(/采购订单/);
@@ -98,7 +98,7 @@ test('AC-Q-02 performance: first rows within 2.5 s; scrolling 10,000 rows withou
   await waitForRows(page, 'PurchaseOrders');
   expect(Date.now() - t0).toBeLessThan(2500);
   // all 10,000 rows: widen company codes and drop the status filter
-  await page.getByRole('button', { name: 'Expand Header' }).click();
+  await showFilters(page);
   const cc = page.locator('[data-sk-filter="CompanyCode"] input:not([type="hidden"])').first();
   await cc.click();
   for (let i = 0; i < 3; i++) await cc.press('Backspace');

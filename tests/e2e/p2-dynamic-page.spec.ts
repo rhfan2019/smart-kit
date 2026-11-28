@@ -13,7 +13,10 @@ test('P2-DPI-01 P2-DPI-02 P2-DPC-01a P2-DPC-01b P2-DPC-02 P2-DPC-03 P2-DPC-05 P2
   await waitForRows(page, 'PurchaseOrders');
   // header title with variant management (title can be variant management, DP Header Title (1))
   await expect(title(page).getByRole('button', { name: /Standard/ })).toBeVisible();
-  // collapsed (a query ran): the subtitle shows the filter information (DP Header Title (2), LR Filter Information)
+  // the header starts expanded on a desktop also after a query on start (FE ListReportController onSearch, D63);
+  // collapsed, the subtitle shows the filter information (DP Header Title (2), LR Filter Information)
+  await expect(page.locator('.sk-dynamic-page__header .sk-filterbar')).toBeVisible();
+  await page.locator('[data-sk-header-toggle]').click();
   await expect(collapsed(page)).toBeVisible();
   await expect(page.locator('.sk-dynamic-page__summary')).toHaveText(/filters? active/);
   // global actions on the right (share)
@@ -32,8 +35,7 @@ test('P2-DPI-01 P2-DPI-02 P2-DPC-01a P2-DPC-01b P2-DPC-02 P2-DPC-03 P2-DPC-05 P2
 test('P2-DPH-02 P2-DPC-06a P2-DPC-06b P2-LRC-06a P2-LRC-06b header features on the bottom border, also with data loaded', async ({ page }) => {
   await open(page, '/po');
   await waitForRows(page, 'PurchaseOrders');
-  await page.locator('[data-sk-header-toggle]').click();
-  await expect(page.locator('.sk-dynamic-page__header')).toBeVisible();
+  await expect(page.locator('.sk-dynamic-page__header')).toBeVisible(); // expanded on start (D63)
   const toggle = page.locator('[data-sk-header-toggle]');
   const pin = page.locator('[data-sk-header-pin]');
   await expect(toggle).toBeVisible();

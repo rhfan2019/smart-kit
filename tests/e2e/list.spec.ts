@@ -7,11 +7,13 @@ const MANUAL = '/po?mode=manual';
 test.beforeEach(async ({ page }) => resetServer(page));
 
 test.describe('list report: purchase orders', () => {
-  test('AC-LR-01 default variant executes on load; header collapsed; no-data texts', async ({ page }) => {
+  test('AC-LR-01 default variant executes on load; header expanded on a desktop; no-data texts', async ({ page }) => {
     await open(page, MANUAL);
     await waitForRows(page, 'PurchaseOrders');
     await expect.poll(() => titleCount(page, 'PurchaseOrders')).toBe(1616);
-    await expect(page.locator('.sk-dynamic-page__header')).toHaveCount(0);
+    // FE ListReportController onSearch: the search on start collapses the header only on phones and tablets (D63)
+    await expect(page.locator('.sk-dynamic-page__header')).toBeVisible();
+    await page.getByRole('button', { name: 'Collapse Header' }).click();
     await expect(page.locator('.sk-dynamic-page__summary')).toHaveText('2 filters active: Status, Company Code');
     // a filter without results
     await showFilters(page);
@@ -242,10 +244,8 @@ test.describe('list report: purchase orders', () => {
     await open(page, MANUAL);
     const t = await waitForRows(page, 'PurchaseOrders');
     const header = page.locator('.sk-dynamic-page__header');
-    await expect(header).toHaveCount(0); // a query ran on start: collapsed (LR-13)
+    await expect(header).toBeVisible(); // a query ran on start: still expanded on a desktop (D63)
     await expect(page.getByRole('button', { name: 'Show Filters' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Expand Header' }).click();
-    await expect(header).toBeVisible();
     // the buttons sit centred on the bottom border of the header
     const box = await page.locator('.sk-dynamic-page__features-buttons').boundingBox();
     const line = await page.locator('.sk-dynamic-page__features').boundingBox();
@@ -297,6 +297,7 @@ test.describe('list report: purchase orders', () => {
     await open(page, MANUAL);
     await waitForRows(page, 'PurchaseOrders');
     const header = page.locator('.sk-dynamic-page__header');
+    await page.getByRole('button', { name: 'Collapse Header' }).click();
     await expect(header).toHaveCount(0);
     await page.locator('[data-sk-table-settings]').focus();
     for (let i = 0; i < 12 && !(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-sk-header-region]')))); i++) await page.keyboard.press('Shift+Tab');
@@ -309,8 +310,17 @@ test.describe('list report: purchase orders', () => {
   });
 
   test('AC-LR-14 initial focus', async ({ page }) => {
-    // collapsed header → first table row
+    // expanded header (D63), initialLoad "Enabled" (the manifest) → the search field (FE _focusWhenHeaderExpanded)
     await open(page, MANUAL);
+    await waitForRows(page, 'PurchaseOrders');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[data-sk-filter="$search"]') !== null)).toBe(true);
+    // initialLoad "Auto" (the default filter values load the list) → Go
+    await open(page, '/po?mode=manual&initialLoad=Auto');
+    await waitForRows(page, 'PurchaseOrders');
+    await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.skGo !== undefined)).toBe(true);
+    // collapsed header (kept in the page state) → first table row
+    await page.getByRole('button', { name: 'Collapse Header' }).click();
+    await page.reload();
     await waitForRows(page, 'PurchaseOrders');
     await expect.poll(() => page.evaluate(() => document.activeElement?.closest('.ag-row') !== null)).toBe(true);
     // expanded header in manual mode with a default variant that does not execute → Go

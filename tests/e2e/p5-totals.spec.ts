@@ -5,7 +5,7 @@
  * amount: one currency is shown with the total, several show "Show Details" (a popover with one line per currency).
  */
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { evidence, filterInput, clearFilter, mainScroll, open, recordOData, resetServer, table, waitForRows, PURCHASING } from './helpers';
+import { evidence, filterInput, clearFilter, mainScroll, open, recordOData, resetServer, showFilters, table, waitForRows, PURCHASING } from './helpers';
 
 test.beforeEach(async ({ page }) => resetServer(page));
 
@@ -239,7 +239,7 @@ test('GT-08 totals follow the filters; a failing request of rows and totals show
   await waitForRows(page, PO);
   const total = table(page, PO).locator('.sk-table__total-row [data-sk-total="NetAmount"]');
   await expectTotal(page, total, await orders(request, DEFAULT_FILTER));
-  await page.locator('[data-sk-header-toggle]').click();
+  await showFilters(page);
   await clearFilter(page, 'Status');
   const st = filterInput(page, 'Status');
   await st.fill('=NEW');

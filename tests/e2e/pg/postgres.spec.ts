@@ -2,7 +2,7 @@
 // The reused specs (playwright.pg.config.ts) cover the list report, object page, micro charts and chart view;
 // these tests check what is specific to this service.
 import { expect, test } from '@playwright/test';
-import { clearFilter, columnTexts, filterInput, open, orderPath, resetServer, table, titleCount, waitForRows } from '../helpers';
+import { clearFilter, columnTexts, filterInput, open, orderPath, resetServer, showFilters, table, titleCount, waitForRows } from '../helpers';
 
 const PG = `http://localhost:${process.env.E2E_PG_PORT ?? '4402'}/odata/purchasing`;
 
@@ -60,7 +60,7 @@ test('PG-05 an action on several selected orders is one $batch request; each ord
   await open(page, '/po');
   await waitForRows(page, 'PurchaseOrders');
   // only New orders, so the first two rows can both be approved
-  await page.locator('[data-sk-header-toggle]').click();
+  await showFilters(page);
   await clearFilter(page, 'Status');
   const filtered = page.waitForResponse((r) => /\/PurchaseOrders\?/.test(r.url()) && decodeURIComponent(r.url()).includes("'NEW'"));
   await filterInput(page, 'Status').fill('=NEW');

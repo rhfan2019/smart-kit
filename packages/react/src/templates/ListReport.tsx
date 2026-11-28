@@ -684,6 +684,12 @@ export function navigationKey(n: $NavigationParameterSettings | undefined): stri
   return n ? JSON.stringify([n.navigationId ?? null, n.selectionVariant ?? null, n.selectedTab ?? null]) : undefined;
 }
 
+/**
+ * Whether the page runs on a desktop (SAPUI5 `Device.system.desktop`, which is also true for touch devices with a
+ * mouse): a device with a fine pointer; without media queries (server, tests) a desktop.
+ */
+export const isDesktopSystem = () => typeof window === 'undefined' || window.matchMedia?.('(pointer: fine)').matches !== false;
+
 /** initialLoad with booleans as FE reads them (InitialLoadType). */
 export const initialLoadOf = (v: InitialLoadMode | boolean | undefined): InitialLoadMode => (v === true ? 'Enabled' : v === false ? 'Disabled' : v ?? 'Auto');
 
@@ -966,6 +972,8 @@ function ListReportInner(p: $ListReportSettings) {
     operatorOptions: filterSettings.options, defaultConditions: filterSettings.defaults,
   });
   const [view, setView] = usePageState<{ columns?: string[]; sort?: SortItem[]; groupBy?: string | null; totals?: string[]; headerExpanded?: boolean; headerPinned?: boolean; tab?: string; quick?: string; content?: CombinedContent; navigation?: string }>(`${pageKey}:view`, {});
+  // FE isSearchTriggeredByInitialLoad: the list was read on start (initialLoad, the default variant, an inbound navigation)
+  const [startSearched, setStartSearched] = useState(false);
   const columns = view.columns;
   const sort = view.sort ?? ui.presentation.sortOrder;
   // An inbound navigation that was not applied yet (`navigationParameter`): nothing is read before it is applied, and
@@ -987,16 +995,17 @@ function ListReportInner(p: $ListReportSettings) {
   const apply = (v: { key?: string; content: VariantContent; autoApply: boolean }) => {
     // the standard variant applies automatically by initialLoad (FE executeOnSelectionForStandardDefault)
     const auto = v.key === STANDARD_VARIANT_ID ? loadsOnStart(initialLoad, variantManagement, v.content.filters ?? {}) : v.autoApply;
-    filter.load({ filters: v.content.filters, search: v.content.search, fields: v.content.filterFields }, auto || liveMode);
-    if (variantManagement === 'Control') return;
+    const applied = filter.load({ filters: v.content.filters, search: v.content.search, fields: v.content.filterFields }, auto || liveMode);
+    if (variantManagement === 'Control') return applied;
     const custom = v.content.custom as { tab?: string; quick?: string } | undefined;
     setView((s) => ({ ...s, columns: v.content.columns, sort: v.content.sort, groupBy: v.content.groupBy, totals: v.content.totals, tab: custom?.tab ?? s.tab, quick: custom?.quick ?? s.quick }));
+    return applied;
   };
   // The variant management of the title: the page's ("Page") or the filter bar's ("Control" with a filter bar; FE
   // VariantManagement.fragment.xml), else the page title.
   const titleVariants = variantManagement === 'Page' || (variantManagement === 'Control' && !hideFilterBar);
   // "Control": the variants of the filter bar (FE <filterBarId>::VariantManagement) are kept apart from the page's.
-  const variants = useVariants(variantManagement === 'Control' ? `${pageKey}:filterBar` : pageKey, { service: p.service, standard, enabled: titleVariants, onDefaultLoaded: (v) => apply({ key: v.id, content: v.content, autoApply: v.autoApply }) });
+  const variants = useVariants(variantManagement === 'Control' ? `${pageKey}:filterBar` : pageKey, { service: p.service, standard, enabled: titleVariants, onDefaultLoaded: (v) => { if (apply({ key: v.id, content: v.content, autoApply: v.autoApply })) setStartSearched(true); } });
   // Inbound navigation (FE ViewState applyViewState with an xAppState navigation parameter; FilterBar
   // _applySelectionVariant with requiresStandardVariant, isSearchTriggeredByInitialLoad): the standard variant is
   // activated, the selection variant replaces the conditions, the search runs, the header is collapsed. Applied once
@@ -1010,9 +1019,9 @@ function ListReportInner(p: $ListReportSettings) {
     if (sv) {
       if (titleVariants) vm.select(STANDARD_VARIANT_ID);
       // a mandatory field the navigation leaves empty: nothing is read, the field shows its error (as in FE)
-      f.applySelectionVariant(sv);
+      setStartSearched(f.applySelectionVariant(sv));
     } else {
-      f.go();
+      setStartSearched(f.go());
     }
     setView((s) => ({
       ...s, navigation: navKey, tab: n?.selectedTab ?? s.tab, headerExpanded: undefined,
@@ -1027,16 +1036,19 @@ function ListReportInner(p: $ListReportSettings) {
     initialized.current = true;
     // an inbound navigation decides what is read on start (the effect above)
     if (navigationPending) return;
-    if (filter.applied !== null || variants.variants.some((v) => v.isDefault)) return;
-    if (hideFilterBar || loadsOnStart(initialLoad, variantManagement, filter.filters)) filter.go();
+    if (filter.applied !== null) { setStartSearched(true); return; }
+    if (variants.variants.some((v) => v.isDefault)) return;
+    if (hideFilterBar || loadsOnStart(initialLoad, variantManagement, filter.filters)) setStartSearched(filter.go());
   }, [variants.isLoading, variants.variants, filter, initialLoad, variantManagement, hideFilterBar, navigationPending]);
   // The page variant stores the selected view (FE: the IconTabBar's selected key is part of the page variant).
   const content: VariantContent = variantManagement === 'Control'
     ? { filters: filter.filters, search: filter.search, filterFields: filter.fields }
     : { filters: filter.filters, search: filter.search, filterFields: filter.fields, columns, sort, groupBy: view.groupBy, totals: view.totals, custom: tabs.length || quick.length ? { tab: activeTab, quick: activeQuick?.key } : undefined };
 
-  // LR-13: expanded when no query ran on start, collapsed otherwise.
-  const headerExpanded = view.headerExpanded ?? filter.applied === null;
+  // FE ListReportController onSearch (D63): the header starts expanded; a search on start (searchTriggeredByInitialLoad)
+  // collapses it on phones and tablets only, on a desktop it stays expanded. Later it collapses when the content
+  // scrolls or the user collapses it (kept in the page state).
+  const headerExpanded = view.headerExpanded ?? !(startSearched && !isDesktopSystem());
   const setHeaderExpanded = (v: boolean) => setView((s) => ({ ...s, headerExpanded: v }));
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -1059,29 +1071,38 @@ function ListReportInner(p: $ListReportSettings) {
   useEffect(() => {
     let tries = 0;
     let stopped = false;
+    let focusedWith: boolean | undefined; // whether the header was expanded when the focus was first set
     const stop = () => { stopped = true; };
     document.addEventListener('pointerdown', stop, true);
     document.addEventListener('keydown', stop, true);
+    document.addEventListener('wheel', stop, true);
     const h = setInterval(() => {
       const root = rootRef.current;
       if (!root || stopped || ++tries > 60) return clearInterval(h);
       if (!initialized.current) return;
       if (latestFilter.current.applied !== null && !root.querySelector('.ag-row[row-index="0"], [data-sk-row], [data-sk-nodata], .sk-table__error, [data-sk-chart]')) return;
+      const expanded = Boolean(root.querySelector('.sk-dynamic-page__header'));
+      // the header collapsed (scrolling) or expanded after the focus was set: the focus is not moved (nor the table scrolled) again
+      if (focusedWith !== undefined && focusedWith !== expanded) { stopped = true; return; }
       const activeEl = document.activeElement;
       if (activeEl && activeEl !== document.body && activeEl !== document.documentElement) return;
       let target: HTMLElement | null = null;
-      const expanded = Boolean(root.querySelector('.sk-dynamic-page__header'));
       if (expanded) {
+        // FE _focusWhenHeaderExpanded: the first empty mandatory field; with initialLoad "Enabled" the search field or
+        // the first filter field; else Go (live mode has none: the first filter field)
         const missing = latestFilter.current.missingRequired[0];
+        const firstField = () => root.querySelector<HTMLElement>('[data-sk-filter] input:not([type="hidden"])');
         if (missing) target = root.querySelector<HTMLElement>(`[data-sk-filter="${missing}"] input:not([type="hidden"])`);
-        target ??= liveMode ? root.querySelector<HTMLElement>('[data-sk-filter] input:not([type="hidden"])') : root.querySelector<HTMLElement>('[data-sk-go]');
+        else if (initialLoad === 'Enabled') target = firstField();
+        target ??= root.querySelector<HTMLElement>('[data-sk-go]') ?? firstField();
       } else target = root.querySelector<HTMLElement>('.ag-row[row-index="0"] [role="gridcell"], tr[data-sk-row] [data-sk-cell]');
-      target?.focus();
+      if (target) { target.focus(); focusedWith ??= expanded; }
     }, 100);
     return () => {
       clearInterval(h);
       document.removeEventListener('pointerdown', stop, true);
       document.removeEventListener('keydown', stop, true);
+      document.removeEventListener('wheel', stop, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once on mount
   }, []);
@@ -1255,6 +1276,7 @@ function ListReportInner(p: $ListReportSettings) {
     );
   };
 
+  const pluralOf = (set: string) => { const typeName = model.entitySets[set]?.typeName; return typeName ? model.ui[typeName]?.headerInfo.typeNamePlural : undefined; };
   const table = (tab: ViewTab | undefined, key: string, title: string, extra?: { conditions?: InitialCondition[]; toolbarEnd?: ReactNode; main?: boolean; defaultSort?: SortItem[] }) => {
     const set = tab?.entitySet ?? entitySet;
     const main = extra?.main ?? (set === entitySet && (!tab?.metaPath || tab.metaPath === defaultMetaPath));
@@ -1296,8 +1318,12 @@ function ListReportInner(p: $ListReportSettings) {
       pageKey: tab?.keep ? `${pageKey}${tab.metaPath && tab.metaPath !== defaultMetaPath ? `:${tab.metaPath}` : ''}` : `${pageKey}${key === 'main' ? '' : `:${key}`}`,
       variantManagement: variantManagement === 'Control' ? 'Control' : undefined,
       toolbarEnd: extra?.toolbarEnd,
-      header: tset.header ?? title,
-      headerVisible: tset.headerVisible === false || (quick.length > 0 && ts.quickVariantSelection?.hideTableTitle) ? false : undefined,
+      // FE TableConverter: the title is `header` or the entity set's TypeNamePlural, also in a view (the view's title is
+      // on its tab; MdcTableTemplate hides a title equal to the tab's); the count is on the tabs when they show counts
+      header: tset.header ?? (tab && tabs.length > 1 ? undefined : title),
+      headerVisible: tset.headerVisible === false || (quick.length > 0 && ts.quickVariantSelection?.hideTableTitle)
+        || (tab && tabs.length > 1 && (tset.header ?? pluralOf(set)) === tab.title) ? false : undefined,
+      showRowCount: quick.length > 0 || p.views?.showCounts ? false : undefined,
       titleAddon: set === entitySet ? contentSwitch : undefined,
       // only the shown view's table is mounted: the host gets the rows of the table it sees
       onRowsChange: p.onRowsChange,
@@ -1327,7 +1353,10 @@ function ListReportInner(p: $ListReportSettings) {
 
   const mainTitle = ui.headerInfo.typeNamePlural || t('object.sections');
   let body: ReactNode;
-  if (tabs.length) {
+  if (tabs.length === 1) {
+    // FE getMultiViewsControl: one view is no IconTabBar; its table is the content (title TypeNamePlural)
+    body = table(tabs[0], tabs[0]!.key, pluralOf(tabs[0]!.entitySet) || mainTitle);
+  } else if (tabs.length) {
     body = (
       <Tabs value={activeTab} onChange={(v) => v && setView((s) => ({ ...s, tab: v }))} keepMounted={false} className="sk-list-tabs" data-sk-list-tabs>
         <Tabs.List className="sk-list-tabs__list">
@@ -1352,7 +1381,7 @@ function ListReportInner(p: $ListReportSettings) {
     // FE CollectionVisualization.fragment.xml: the content switcher (Chart and Table / Chart / Table), the primary
     // visualization (chart) unless "Table", the secondary (table) unless "Chart"; selecting data points in the chart
     // filters the table (ListReportController onChartSelectionChanged, ChartUtils setChartFilters).
-    const desktop = typeof window === 'undefined' || window.matchMedia?.('(pointer: fine)').matches !== false;
+    const desktop = isDesktopSystem();
     const shown = view.content ?? combinedDefault(combined.defaultPath, desktop);
     const items: { value: CombinedContent; label: string }[] = [...(desktop ? [{ value: 'Hybrid' as const, label: t('views.hybrid') }] : []), { value: 'Chart', label: t('views.chart') }, { value: 'Table', label: t('views.table') }];
     const switcher = <SegmentedControl size="xs" value={shown} onChange={(v) => setView((s) => ({ ...s, content: v as CombinedContent }))} data={items} aria-label={t('views.switch')} data-sk-content-switch={shown} />;

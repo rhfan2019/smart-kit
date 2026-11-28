@@ -115,7 +115,7 @@
 | L4 | 页头工具栏放全局非终结动作（如分享，可选） | Header Toolbar | `headerActions` 插槽 | 示例未放分享 | 一致（分享是可选项） |
 | L5 | 网格表格时用"显示 / 隐藏筛选"按钮；不提供滚动折叠和固定 | Header Toolbar；Expand / Collapse Behavior；[DP] 特例 | 默认：展开 / 折叠 + 固定 + 随表格滚动折叠（AC-LR-13）；`filterToggle` 切回旧行为 | E8–E9：展开后有固定按钮 | **冲突 C-1** |
 | L6 | 元素图：页头功能 6a 展开 / 折叠（必需）、6b 固定 | Components | 同上 | E9 | 与 L5 冲突，见 C-1 |
-| L7 | 启动时没有发查询就展开页头，否则折叠 | Expand / Collapse Behavior | AC-LR-01、AC-LR-13 | — | 一致 |
+| L7 | 启动时没有发查询就展开页头，否则折叠 | Expand / Collapse Behavior | AC-LR-01、AC-LR-13 | — | D63 改为按 FE 1.154：桌面上启动查询后仍展开，只有手机和平板折叠 |
 | L8 | 搜索框可选；搜索与筛选同时生效；搜索覆盖所有列 | Search | AC-LR-05；搜索字段由服务决定 | — | 一致 |
 | L9 | 即时模式（推荐）和手动模式（"执行"）；手动模式只在有性能问题时用 | Filters | 两种都有（AC-LR-02）；`SmartListReport` 默认手动 | — | **差异 D-8**：默认值与推荐相反 |
 | L10 | 加载新数据时表格显示忙碌状态；条件与内容不一致时内容变灰 | Filters | 遮罩：AC-LR-02 | — | 一致 |

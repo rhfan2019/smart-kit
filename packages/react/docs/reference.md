@@ -1653,8 +1653,8 @@ default(entitySet: string, o?: UseFilterStateOptions): FilterStateApi
 | `setSearch` | **yes** | `(search: string) => void` |  |
 | `setFields` | **yes** | `(fields: string[]) => void` |  |
 | `go` | **yes** | `() => boolean` | Applies the current filters; returns false when mandatory fields are empty. |
-| `load` | **yes** | `(content: Partial&lt;Pick&lt;FilterSnapshot, 'filters' \| 'search' \| 'fields'>>, apply: boolean) => void` | Replaces filters, search and fields (e.g. from a variant); applies them when `apply` is true. |
-| `applySelectionVariant` | **yes** | `(selectionVariant: SelectionVariant) => void` | The conditions of an inbound navigation (FE FilterBar `_applySelectionVariant` → `setSelectionVariant`): every condition is replaced by the selection variant's (select options of properties the entity type does not have are ignored; the search text is cleared), their fields are shown, and the query is executed. With an empty mandatory field nothing is executed: the last executed query is dropped too and the mandatory fields show their error. |
+| `load` | **yes** | `(content: Partial&lt;Pick&lt;FilterSnapshot, 'filters' \| 'search' \| 'fields'>>, apply: boolean) => boolean` | Replaces filters, search and fields (e.g. from a variant); applies them when `apply` is true. Returns whether they were applied (not with empty mandatory fields). |
+| `applySelectionVariant` | **yes** | `(selectionVariant: SelectionVariant) => boolean` | The conditions of an inbound navigation (FE FilterBar `_applySelectionVariant` → `setSelectionVariant`): every condition is replaced by the selection variant's (select options of properties the entity type does not have are ignored; the search text is cleared), their fields are shown, and the query is executed. With an empty mandatory field nothing is executed: the last executed query is dropped too and the mandatory fields show their error. Returns whether the query is executed. |
 | `dirty` | **yes** | `boolean` | Filters differ from the applied query (manual mode shows an overlay). |
 | `missingRequired` | **yes** | `string[]` | Mandatory filter paths without a complete condition. |
 | `activeCount` | **yes** | `number` | Number of fields that carry a condition ("Adapt Filters (n)"). |
@@ -13446,6 +13446,7 @@ Settings of sap.fe.macros.Table (docs/26b; defaults in "实际默认值（源码
 | `enablePastingOfComputedProperties` |  | `boolean` | Pasted values also fill computed (Core.Computed) properties. |
 | `header` |  | `string` | Table title in the toolbar; default `UI.HeaderInfo/TypeNamePlural`, with the row count. |
 | `headerVisible` |  | `boolean` | Shows the title. Default true. |
+| `showRowCount` |  | `boolean` | Shows the row count after the title (sap.ui.mdc.Table showRowCount; FE gives it to the table from the template: false when the list report's views show their counts on the tabs). Default true. |
 | `headerLevel` |  | `TitleLevel` | Heading level of the title (OP Title Styles; smart-kit addition). Default "H2". |
 | `busy` |  | `boolean` | Shows the busy indicator. |
 | `condensedTableLayout` |  | `boolean` | Grid tables: lower rows (condensed content density). Default false. |
@@ -13603,6 +13604,7 @@ sap.fe.macros.Table: annotation-driven table (`contextPath`, `metaPath`, docs/30
 | `enablePastingOfComputedProperties` |  | `boolean` | Pasted values also fill computed (Core.Computed) properties. |
 | `header` |  | `string` | Table title in the toolbar; default `UI.HeaderInfo/TypeNamePlural`, with the row count. |
 | `headerVisible` |  | `boolean` | Shows the title. Default true. |
+| `showRowCount` |  | `boolean` | Shows the row count after the title (sap.ui.mdc.Table showRowCount; FE gives it to the table from the template: false when the list report's views show their counts on the tabs). Default true. |
 | `headerLevel` |  | `TitleLevel` | Heading level of the title (OP Title Styles; smart-kit addition). Default "H2". |
 | `busy` |  | `boolean` | Shows the busy indicator. |
 | `condensedTableLayout` |  | `boolean` | Grid tables: lower rows (condensed content density). Default false. |
@@ -13848,6 +13850,7 @@ Settings of sap.fe.macros.TreeTable: those of `Table` plus the hierarchy.
 | `enablePastingOfComputedProperties` |  | `boolean` | Pasted values also fill computed (Core.Computed) properties. |
 | `header` |  | `string` | Table title in the toolbar; default `UI.HeaderInfo/TypeNamePlural`, with the row count. |
 | `headerVisible` |  | `boolean` | Shows the title. Default true. |
+| `showRowCount` |  | `boolean` | Shows the row count after the title (sap.ui.mdc.Table showRowCount; FE gives it to the table from the template: false when the list report's views show their counts on the tabs). Default true. |
 | `headerLevel` |  | `TitleLevel` | Heading level of the title (OP Title Styles; smart-kit addition). Default "H2". |
 | `busy` |  | `boolean` | Shows the busy indicator. |
 | `condensedTableLayout` |  | `boolean` | Grid tables: lower rows (condensed content density). Default false. |
@@ -13945,6 +13948,7 @@ sap.fe.macros.TreeTable: the recursive hierarchy of the entity type (Aggregation
 | `enablePastingOfComputedProperties` |  | `boolean` | Pasted values also fill computed (Core.Computed) properties. |
 | `header` |  | `string` | Table title in the toolbar; default `UI.HeaderInfo/TypeNamePlural`, with the row count. |
 | `headerVisible` |  | `boolean` | Shows the title. Default true. |
+| `showRowCount` |  | `boolean` | Shows the row count after the title (sap.ui.mdc.Table showRowCount; FE gives it to the table from the template: false when the list report's views show their counts on the tabs). Default true. |
 | `headerLevel` |  | `TitleLevel` | Heading level of the title (OP Title Styles; smart-kit addition). Default "H2". |
 | `busy` |  | `boolean` | Shows the busy indicator. |
 | `condensedTableLayout` |  | `boolean` | Grid tables: lower rows (condensed content density). Default false. |

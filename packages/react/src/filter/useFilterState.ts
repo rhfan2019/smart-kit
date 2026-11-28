@@ -53,15 +53,19 @@ export interface FilterStateApi extends FilterSnapshot {
   setFields(fields: string[]): void;
   /** Applies the current filters; returns false when mandatory fields are empty. */
   go(): boolean;
-  /** Replaces filters, search and fields (e.g. from a variant); applies them when `apply` is true. */
-  load(content: Partial<Pick<FilterSnapshot, 'filters' | 'search' | 'fields'>>, apply: boolean): void;
+  /**
+   * Replaces filters, search and fields (e.g. from a variant); applies them when `apply` is true. Returns whether they
+   * were applied (not with empty mandatory fields).
+   */
+  load(content: Partial<Pick<FilterSnapshot, 'filters' | 'search' | 'fields'>>, apply: boolean): boolean;
   /**
    * The conditions of an inbound navigation (FE FilterBar `_applySelectionVariant` → `setSelectionVariant`): every
    * condition is replaced by the selection variant's (select options of properties the entity type does not have are
    * ignored; the search text is cleared), their fields are shown, and the query is executed. With an empty mandatory
    * field nothing is executed: the last executed query is dropped too and the mandatory fields show their error.
+   * Returns whether the query is executed.
    */
-  applySelectionVariant(selectionVariant: SelectionVariant): void;
+  applySelectionVariant(selectionVariant: SelectionVariant): boolean;
   /** Filters differ from the applied query (manual mode shows an overlay). */
   dirty: boolean;
   /** Mandatory filter paths without a complete condition. */
@@ -183,13 +187,16 @@ export function useFilterState(entitySet: string, o: UseFilterStateOptions = {})
   const setSearch = useCallback((search: string) => setState((s) => ({ ...s, search })), [setState]);
   const setFields = useCallback((fields: string[]) => setState((s) => ({ ...s, fields })), [setState]);
   const load = useCallback(
-    (content: Partial<Pick<FilterSnapshot, 'filters' | 'search' | 'fields'>>, apply: boolean) =>
+    (content: Partial<Pick<FilterSnapshot, 'filters' | 'search' | 'fields'>>, apply: boolean) => {
+      const filters = content.filters ?? defaults.filters;
+      const search = content.search ?? '';
+      const applied = apply && missing(filters).length === 0;
       setState((s) => {
-        const filters = content.filters ?? defaults.filters;
-        const search = content.search ?? '';
         const next = { ...s, filters, search, fields: content.fields ?? defaults.fields, showRequiredErrors: false };
-        return apply && missing(filters).length === 0 ? { ...next, applied: { filters, search } } : next;
-      }),
+        return applied ? { ...next, applied: { filters, search } } : next;
+      });
+      return applied;
+    },
     [setState, defaults, missing],
   );
   const applySelectionVariant = useCallback(
@@ -197,10 +204,12 @@ export function useFilterState(entitySet: string, o: UseFilterStateOptions = {})
       const known = (path: string) => path === EDIT_STATE || Boolean(meta.set.parameters?.properties.includes(path) || type.properties[path.split('/')[0]!] || type.navigations[path.split('/')[0]!]);
       const filters = Object.fromEntries(Object.entries(fromSelectionVariant(selectionVariant, true)).filter(([path]) => known(path)));
       const shown = Object.keys(filters).filter((path) => path !== EDIT_STATE && isFilterable(capabilities, path));
+      const ok = missing(filters).length === 0;
       setState((s) => {
         const next = { ...s, filters, search: '', fields: [...new Set([...defaults.fields, ...shown])] };
-        return missing(filters).length === 0 ? { ...next, applied: { filters, search: '' }, showRequiredErrors: false } : { ...next, applied: null, showRequiredErrors: true };
+        return ok ? { ...next, applied: { filters, search: '' }, showRequiredErrors: false } : { ...next, applied: null, showRequiredErrors: true };
       });
+      return ok;
     },
     [setState, defaults, missing, meta.set, type, capabilities],
   );

@@ -1129,3 +1129,22 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 5. **测试**：服务端 DR-01～DR-18（PostgreSQL）；core `side-effects.test.ts`（7）、`draft-edit.test.ts`（6）；浏览器 E2E-DR-01～06（`tests/e2e/pg/draft.spec.ts`，截图 `docs/36-evidence`）；回归：pg 配置下 p2-edit、p2-server，内存服务下 p2-draft、p2-edit。过程中发现并修复：内存测试服务允许他人按键读草稿，409 时须只接手 `DraftIsCreatedByMe` 不为 false 的草稿。P2-GEN-05 改为按服务取动作名（CAP 名与 RAP 名）。
 6. **体积**：共享文本包增加了草稿文本，i18n、IllustratedMessage、Chart、FilterBar、ListReport 各 +1 KB（原因写在 `check-size.mjs`）。
 7. **没做**（`docs/36` 第 4 节）：draftfieldchanges、晚编号、activate optimized、全局 SideEffects（Enter）、messages / permissions 目标、事件驱动 SideEffects、412 严格处理、未改动草稿直接丢弃。
+
+## D63 列表页：页头启动时展开、单个视图不画页签、视图表格标题（2026-11-28）
+
+**背景**：消费方 inspire-eps-ontology 的“采购发票”列表页（`variantManagement: "Page"`、`initialLoad: "Enabled"`，选择字段：销售方、公司代码、开票日期）反映两点：页头一打开就收起，只看到“标准 / 未设置筛选”，筛选字段看不到，而且收起的标题区偏高；只配一个视图时“全部 (0)”出现两次。会话要求在 smart-kit 源头修，不在消费方绕过。
+
+**核对**（FE 1.154 源码从 ui5.sap.com 读取；FE 参考应用 `apps/fe-reference` 实测，1440×900）：
+1. `ListReportController.onSearch`：只有 `!Device.system.desktop` 且查询由启动触发（`searchTriggeredByInitialLoad`）时才 `setHeaderExpanded(false)`，桌面上不收起；手机上每次查询后，`initialLoad` 为 Enabled 时收起，否则展开。实测 FE 参考应用（`initialLoad: "Enabled"`）打开后页头展开。smart-kit 原来按 LR-13（“启动时查过就收起”）在所有设备上收起，和 FE 不一致。
+2. 收起后的标题区：FE 桌面上也是两行（变体名一行，筛选摘要 `snappedContent` 一行），展开按钮骑在下沿线上；实测标题区高 80px，变体名收起时 20px、展开时 24px。smart-kit 收起时 67px，变体名 20px（字重 600）。**结论：不改**。两行是 `sap.f.DynamicPageTitle` 的结构，smart-kit 不比 FE 高，变体名也没有比 FE 大；手机上的单行（Summary Line）照旧只在宽度 < 600 时用。用户觉得“太高”，主要是因为页头一开始就收起了（第 1 点）。
+3. 视图：`ListReportConverter.getMultiViewsControl` 只在视图多于一个时生成 IconTabBar；表格标题是 `tableSettings.header` 或实体集的 `TypeNamePlural`（`TableConverter`），不是视图名；`MdcTableTemplate` 在标题和页签文字相同时隐藏标题；`showRowCount = !views.showCounts`（有快速变式 `quickVariantSelection.paths` 时为 false）。实测 FE 多视图页：页签“Open Orders (868)”，表格标题“Purchase Orders”不带计数。smart-kit 原来一个视图也画页签，表格标题用视图名加计数，于是“全部 (0)”出现两次。
+
+**改动**（按建议，D44 铁律）：
+1. **页头**：启动时展开；启动查询（`initialLoad`、默认变体自动执行、入站导航）只在非桌面设备上收起（`isDesktopSystem()`：有精细指针，对应 `Device.system.desktop`）。用户手动收起 / 展开仍存在页面状态里。`useFilterState` 的 `load`、`applySelectionVariant` 改为返回是否真的执行了查询（有空必填字段时不算启动查询，页头保持展开）。
+2. **初始焦点**（页头默认展开后，LR-14 随之按 FE `_focusWhenHeaderExpanded`）：空必填字段 → `initialLoad` 为 Enabled 时搜索框或第一个筛选字段 → “执行”（即时模式没有“执行”，第一个筛选字段）；页头收起时表格第一行。初始焦点只设一次：原来的定时器在页头因滚动收起后又把焦点放回表格第一行，把表格滚回顶部（页头展开后才暴露）。
+3. **视图**：只有一个视图时不画页签，表格就是内容，标题回到 `TypeNamePlural`（带计数）；多个视图时表格标题是 `header` 或 `TypeNamePlural`，与页签文字相同时隐藏；`views.showCounts` 或有快速变式时表格标题不带计数（`Table` / `TreeTable` 新增 `showRowCount`，对应 `sap.ui.mdc.Table` 同名属性，登记 kit-extension DV-table-145/146）。
+4. **测试**：单元 `lr-header-views.test.tsx`（7 条，在旧代码上 6 条失败）；E2E 按新行为改了 AC-LR-01、AC-LR-13、AC-LR-14、AC-LR-19、P2-DPI-01、P2-DPH-02、AC-I18N-01、AC-Q-02 和先“点开页头”的步骤（改用 `showFilters`，已展开时不再点）；列表页截图基线（darwin、linux）重新生成。
+
+**没做**：手机上每次查询后按 `initialLoad` 收起 / 展开（FE `onSearch` 的 `Device.system.phone` 分支）和变体切换后有空必填字段时展开页头；PostgreSQL 配置下的 E2E（`tests/e2e/pg/postgres.spec.ts` 同样改了点开页头的步骤）这次没跑。`npm run verify:pack` 发现一个 D59 起就有的问题：`dist/util/calendarLocale.js` 导入 `dayjs/locale/zh-cn` 没带 `.js`，在 Node 里直接导入 smart-kit 会报 `ERR_MODULE_NOT_FOUND`（浏览器打包不受影响），另行修。
+
+**版本**：四个包升到 `0.6.0-dev.1`，本地打 tgz 给消费方联调（不发 npm；待发的 changesets 都是 minor，正式发版时是 0.6.0）。

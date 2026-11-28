@@ -13,7 +13,7 @@ async function selectGrid(page: Page, ...pos: string[]) {
   }
 }
 async function filterStatus(page: Page, ...codes: string[]) {
-  await page.locator('[data-sk-header-toggle]').click();
+  await showFilters(page);
   await clearFilter(page, 'Status');
   const st = filterInput(page, 'Status');
   // Wait for the list request with the whole filter: until it returns, the grid still shows the unfiltered rows.
@@ -189,7 +189,7 @@ test('P2-LR-01 P2-LRC-08 multiple views with a segmented button (≤ 3) after th
   const s = await sw.boundingBox();
   expect(s!.x).toBeGreaterThan(title!.x + title!.width);
   // FE getExcludedFilterProperties: only view properties that are not selection fields leave the filter bar
-  await page.locator('[data-sk-header-toggle]').click();
+  await showFilters(page);
   await expect(page.locator('[data-sk-filter="Status"]')).toBeVisible();
   await page.locator('[data-sk-header-toggle]').click();
   await sw.getByText('Closed').click();
@@ -285,7 +285,7 @@ test('P2-LR-05 P2-LR-18 responsive table: scroll to load; busy while loading', a
 test('P2-LR-06 P2-LR-07 sticky toolbar and column headers; the header snaps on page scroll and can be pinned', async ({ page }) => {
   await open(page, '/po?table=responsive');
   await expect(rows(page).first()).toBeVisible();
-  await page.locator('[data-sk-header-toggle]').click();
+  await showFilters(page);
   await expect(page.locator('.sk-dynamic-page__header')).toBeVisible();
   await mainScroll(page, 1500);
   await expect(page.locator('.sk-dynamic-page__title[data-collapsed]')).toBeVisible();
@@ -388,7 +388,7 @@ test('P2-LR-13 cross navigation: the supplier is a link that opens a quick view'
 test('P2-LR-17 draft list: editing status filter and draft markers on rows', async ({ page }) => {
   const rec = recordOData(page);
   await open(page, '/po-draft?table=responsive');
-  await page.locator('[data-sk-header-toggle]').click();
+  await showFilters(page);
   await expect(page.locator('[data-sk-editing-status]')).toBeVisible();
   await page.locator('[data-sk-editing-status]').click();
   // FE DraftEditState: "Locked by Another User" = active, no own draft, InProcessByUser set
@@ -419,7 +419,7 @@ test('P2-LR-02 views by order type from local annotations (overlay): tabs with c
   await page.locator('[data-sk-list-tab="TypeFO"]').click();
   await expect.poll(() => rec.urls.some((u) => u.includes("PurchaseOrderType eq 'FO'") && !u.includes('$top=0'))).toBe(true);
   // PurchaseOrderType is a selection field: it stays in the filter bar (FE getExcludedFilterProperties)
-  await page.locator('[data-sk-header-toggle]').click();
+  await showFilters(page);
   await expect(page.locator('[data-sk-filter="PurchaseOrderType"]')).toBeVisible();
   await expect(page.locator('[data-sk-filter="Status"]')).toBeVisible();
 });

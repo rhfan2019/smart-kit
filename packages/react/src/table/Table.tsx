@@ -443,6 +443,11 @@ export interface $TableSettings {
   header?: string;
   /** Shows the title. Default true. */
   headerVisible?: boolean;
+  /**
+   * Shows the row count after the title (sap.ui.mdc.Table showRowCount; FE gives it to the table from the template:
+   * false when the list report's views show their counts on the tabs). Default true.
+   */
+  showRowCount?: boolean;
   /** Heading level of the title (OP Title Styles; smart-kit addition). Default "H2". */
   headerLevel?: TitleLevel;
   /** Shows the busy indicator. */
@@ -726,7 +731,7 @@ function TitlePart() {
   const Tag = `h${level}` as 'h2';
   return (
     <Tag className={`sk-table__title sk-title--h${level === 2 ? 3 : level}`} data-sk-table-title data-level={level}>
-      {ctx.count === undefined ? title : t('table.title', { title, count: ctx.count })}
+      {ctx.count === undefined || p.showRowCount === false ? title : t('table.title', { title, count: ctx.count })}
     </Tag>
   );
 }
