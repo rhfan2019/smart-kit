@@ -38,6 +38,10 @@ export interface ListQueryResult {
   count?: number;
   isLoading: boolean;
   isFetching: boolean;
+  /** The next page is loading (growing). */
+  isFetchingNextPage: boolean;
+  /** The rows are those of the previous request while a new one loads (a rebind: new filters, search or sort). */
+  isPlaceholderData: boolean;
   error: Error | null;
   hasMore: boolean;
   loadMore(): void;
@@ -72,8 +76,9 @@ export function useListQuery(o: ListQueryOptions): ListQueryResult {
     queryKey: key,
     enabled: o.enabled !== false,
     initialPageParam: 0,
-    // Expanding or collapsing keeps the previous rows until the next result is in.
-    placeholderData: tree ? keepPreviousData : undefined,
+    // A rebind keeps the previous rows until the new ones are in, as sap.m.ListBase does (GrowingEnablement updateItems:
+    // while the binding's data is requested it leaves the items as they are); expanding or collapsing a tree the same.
+    placeholderData: o.enabled !== false ? keepPreviousData : undefined,
     queryFn: ({ pageParam, signal }) => {
       if (tree) return service.dataProvider.query(tree, { signal }).then((r) => ({ ...r, count: undefined, skip: 0, top: r.rows.length }));
       const skip = pageParam as number;
@@ -97,6 +102,8 @@ export function useListQuery(o: ListQueryOptions): ListQueryResult {
     count,
     isLoading: q.isLoading,
     isFetching: q.isFetching,
+    isFetchingNextPage: q.isFetchingNextPage,
+    isPlaceholderData: q.isPlaceholderData,
     error: (q.error as Error | null) ?? null,
     hasMore: Boolean(q.hasNextPage),
     loadMore: () => void q.fetchNextPage(),

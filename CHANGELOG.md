@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed (D70, inspire-eps-ontology)
+
+- List report `views`: switching tabs no longer rebuilds the table. The table of a view opened before stays mounted and hidden, frozen on the query it was shown with, and comes back at once; a view never opened is not rendered (FE `MultipleModeControl`: a table per tab, suspended while not selected). A host refresh reloads the shown view's table, the others when they are opened again. The counts stay on their tabs until new ones are in.
+- A table that is rebound (new filters, search, sort, a quick variant) keeps its rows until the new ones are in and shows the busy indicator only after 1 s, as `sap.m.ListBase` with `busyIndicatorDelay` (`useListQuery` keeps the previous data; new `isPlaceholderData`, `isFetchingNextPage`).
+- The row of the object open in a `FlexibleColumnLayout` column is marked as navigated (`aria-current`, a bar at the row's end; grid rows `sk-table__row--navigated`), as Fiori elements does with the internal model's `/deepestPath`: an object page reports the path it is bound to (new `SmartKitContextValue.internal`), every table under the same provider marks the row whose path leads to it. No host change is needed.
+
+### Fixed (D64, inspire-eps-ontology)
+
+- A list report in a column of a `FlexibleColumnLayout` sets its own initial focus (a filter field or Go in the expanded header, else the first row): the layout no longer focuses the first focusable element of the page, the variant button in the title, with a focus ring. As in Fiori elements, whose root view `Fcl.view.xml` sets `autoFocus="false"` and leaves the initial focus to the page (`onPageReady`); pages that mark themselves with `data-sk-initial-focus` are left alone. A focus the layout still sets (other pages) shows its focus ring only after keyboard input.
+- The object page sets its own initial focus too (FE `ObjectPageController.onPageReady` › `getFirstClickableElement`): in display mode, opened with nothing focused, the first emphasized footer action, else the first visible and enabled header action; a row opened from the list keeps the focus. In a `FlexibleColumnLayout` only the page of the last column shown sets the initial focus (FE calls `onPageReady` of the right-most view only; new `ColumnContextValue.rightmost`). No initial focus (layout or page) draws a focus ring before keyboard input, also against a host's own `:focus-visible` rule (`data-sk-auto-focus`, `!important`); before any input the document is not in keyboard mode.
+
 ### Added (D58, web-app-template handoff)
 
 - smart-kit-server: `returnEntity(entitySet, key)` lets a bound action return another entity than the bound one (a copy action's new entity, which the UI opens).

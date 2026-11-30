@@ -185,6 +185,9 @@
 | P2-FCL-03 | 面包屑只在全屏单列时显示 | [DP] Header Title (3) | E |
 | P2-FCL-04 | 分页按钮（上一条 / 下一条）在布局动作区，在列表的相邻条目之间切换 | [DP] Header Title Guidelines、[OP] Child Pages | E |
 | P2-FCL-05 | 列宽：两列时 1/3 + 2/3；三列时中间列最宽；窄屏只显示最后一列 | 规范未写比例，按 UI5 弹性分栏的默认值 | E、M |
+| P2-FCL-06 | 列表页放在第一列时，初始焦点由列表页自己设置（筛选字段或“执行”），分栏布局不把焦点给标题的视图按钮；分栏布局自动设的焦点在键盘输入前不画焦点环（D64） | FE `Fcl.view.xml` `autoFocus="false"`、`ListReportController` 初始焦点 | E、U |
+| P2-FCL-07 | 直接打开带对象的分栏地址：最右列的对象页设初始焦点（显示态：页脚强调动作，否则第一个可见可用的标题动作），第一列的列表页不设；键盘输入前不画焦点环，宿主自己的 `:focus-visible` 规则也不画（D64） | FE `ObjectPageController.onPageReady`、`getFirstClickableElement`、`Fcl.controller.onAfterRouteMatched` | E、U |
+| P2-FCL-08 | 从列表点行在第二列打开对象页：焦点留在列表，对象页不抢（FE `forceFocus` 为 false）（D64） | FE `RouterProxy._bForceFocus` | E |
 
 ## 11. 通用
 

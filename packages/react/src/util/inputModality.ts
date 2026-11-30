@@ -14,3 +14,16 @@ export function trackInputModality(): void {
   document.addEventListener('keydown', () => { root.dataset.skInput = 'keyboard'; }, true);
   document.addEventListener('pointerdown', () => { root.dataset.skInput = 'pointer'; }, true);
 }
+
+/**
+ * Focuses an element for the user, not by the user (an initial focus: FlexibleColumnLayout autoFocus, the list
+ * report's and the object page's initial focus, FE onPageReady): marked with `data-sk-auto-focus` until it loses the
+ * focus, so that it shows no focus ring before keyboard input (styles.css), also where a browser matches
+ * `:focus-visible` for a focus set by a script.
+ */
+export function focusInitially(el: HTMLElement, options?: FocusOptions): void {
+  trackInputModality();
+  el.dataset.skAutoFocus = '';
+  el.addEventListener('blur', () => { delete el.dataset.skAutoFocus; }, { once: true });
+  el.focus(options);
+}

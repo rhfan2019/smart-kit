@@ -87,10 +87,12 @@ test.describe('with smooth scrolling (no reduced motion)', () => {
       await expect.poll(() => sectionTop(id), { timeout: 3000 }).toBeLessThan(40);
       await expect.poll(() => sectionTop(id), { timeout: 3000 }).toBeGreaterThan(-4);
     }
-    // the header buttons sit centred on the line between header and anchor bar
-    const box = await page.locator('.sk-dynamic-page__features-buttons').boundingBox();
-    const line = await page.locator('.sk-dynamic-page__features').boundingBox();
-    expect(Math.abs(box!.y + box!.height / 2 - line!.y)).toBeLessThan(2);
+    // the header buttons sit centred on the line between header and anchor bar (once the scroll to the top has ended)
+    await expect.poll(async () => {
+      const box = await page.locator('.sk-dynamic-page__features-buttons').boundingBox();
+      const line = await page.locator('.sk-dynamic-page__features').boundingBox();
+      return Math.abs(box!.y + box!.height / 2 - line!.y);
+    }).toBeLessThan(2);
   });
 });
 
@@ -317,6 +319,8 @@ test('AC-NAV-02 returning from the sub-object page restores the object page stat
   await expect(items.locator('.ag-row[row-index]')).toHaveCount(30);
   await items.locator('.ag-header-cell[col-id="DataField::OrderQuantity"] .ag-header-cell-label').click();
   await expect(items.locator('.ag-header-cell[col-id="DataField::OrderQuantity"]')).toHaveAttribute('aria-sort', 'ascending');
+  // the sorted rows are in (a rebind keeps the old rows until then, D70)
+  await expect(items).not.toHaveAttribute('aria-busy', 'true');
   await items.locator('.ag-row[row-index="2"] input[type="checkbox"]').check();
   const third = await items.locator('.ag-row[row-index="2"] [col-id="DataField::PurchaseOrderItem"]').innerText();
   // the section that is current when leaving (scrolling to the buttons above may have changed it)

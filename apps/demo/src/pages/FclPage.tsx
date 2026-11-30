@@ -53,11 +53,11 @@ export function FclPage() {
       )}
       midColumnPages={object ? (
         <ObjectPage
-          key={object} path={object}
+          path={object}
           onRowNavigate={(_row, path) => update({ sub: path, layout: undefined })}
         />
       ) : undefined}
-      endColumnPages={sub ? <ObjectPage key={sub} path={sub} paging={false} /> : undefined}
+      endColumnPages={sub ? <ObjectPage path={sub} paging={false} /> : undefined}
       midPaging={{ onPrevious: () => page(-1), onNext: () => page(1) }}
     />
   );

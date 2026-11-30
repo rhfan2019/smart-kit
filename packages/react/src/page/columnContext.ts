@@ -31,6 +31,11 @@ export interface ColumnPaging {
 export interface ColumnContextValue {
   /** Column index (0 begin, 1 mid, 2 end). */
   column: number;
+  /**
+   * Whether the column is the last one shown: only its page sets the initial focus (FE Fcl.controller
+   * onAfterRouteMatched calls onPageReady of the right-most view only).
+   */
+  rightmost?: boolean;
   /** The current layout. */
   layout: LayoutType;
   /** Breadcrumbs are only shown in full screen mode with one column (DP Header Title (3)). */

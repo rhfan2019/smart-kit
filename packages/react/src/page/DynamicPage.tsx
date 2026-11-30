@@ -270,9 +270,23 @@ export function DynamicPage(p: $DynamicPageSettings) {
     const el = stickyRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => setTitleHeight(el.offsetHeight));
-    ro.observe(el);
+    // border-box: padding and borders count (offsetHeight), not only the content
+    ro.observe(el, { box: 'border-box' });
     return () => ro.disconnect();
   }, []);
+  // The sticky sub-header (the object page's anchor bar) stays under the title: content that sticks (a table toolbar,
+  // the view tabs) sticks under both, not over the anchor bar.
+  const [navHeight, setNavHeight] = useState(0);
+  const hasNav = Boolean(p.stickySubheaderProvider);
+  useEffect(() => {
+    const el = navRef.current;
+    if (!el) { setNavHeight(0); return; }
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setNavHeight(el.offsetHeight));
+    // border-box: the anchor bar loses its top padding when the header buttons move into the title area
+    ro.observe(el, { box: 'border-box' });
+    return () => ro.disconnect();
+  }, [hasNav]);
   const rootRef = useRef<HTMLDivElement>(null);
   const [pageWidth, setPageWidth] = useState(LAYOUT_BREAKPOINT);
   useEffect(() => {
@@ -347,9 +361,12 @@ export function DynamicPage(p: $DynamicPageSettings) {
     pinned,
     stickyHeight: () => (stickyRef.current?.offsetHeight ?? 0) + (navRef.current?.offsetHeight ?? 0),
     collapseThen: (fn) => {
-      // With snap on scroll the header collapses by scrolling past it; without it, collapse explicitly.
-      if (!pageSnap && !pinned && expanded && hasHeader) setExpanded(false);
-      requestAnimationFrame(() => requestAnimationFrame(fn));
+      // With snap on scroll the header collapses by scrolling past it: at once, in the frame of the click. Without it,
+      // collapse explicitly and wait for the layout.
+      if (!pageSnap && !pinned && expanded && hasHeader) {
+        setExpanded(false);
+        requestAnimationFrame(() => requestAnimationFrame(fn));
+      } else fn();
     },
     contentScrolled: (top) => {
       const previous = lastTop.current;
@@ -513,7 +530,7 @@ export function DynamicPage(p: $DynamicPageSettings) {
         role={lm.root.role} aria-label={lm.root.label} aria-roledescription={lm.root.roleDescription}
         className={['sk-dynamic-page', `sk-dynamic-page--${fill ? 'fill' : 'flow'}`, p.letterboxing ? 'sk-dynamic-page--letterboxing' : '', p.className].filter(Boolean).join(' ')}
         data-testid={p['data-testid']} data-wide={wide || undefined} data-background-design={p.backgroundDesign ?? 'Standard'}
-        style={{ ['--sk-sticky-offset' as string]: `calc(var(--sk-sticky-top) + ${titleHeight}px)` }}
+        style={{ ['--sk-sticky-offset' as string]: `calc(var(--sk-sticky-top) + ${titleHeight + navHeight}px)` }}
       >
         <HeaderTag className="sk-dynamic-page__sticky" ref={stickyRef} role={lm.header.role} aria-label={lm.header.label}>
           {titleArea}

@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SmartKitProvider } from '../src/context/SmartKitProvider';
 import { useSilentDropdown } from '../src/filter/silentFocus';
 import { smartKitMantineTheme } from '../src/theme/mantine';
+import FlexibleColumnLayout from '../src/f/FlexibleColumnLayout';
 import ListReport, { type $ListReportSettings } from '../src/v4/fe/templates/ListReport';
 
 const XML = `<?xml version="1.0"?>
@@ -74,7 +75,8 @@ function world(variants: VariantStore = new MemoryVariantStore(), model = baseMo
   const urls = (set: string) => requests.filter((r) => r.source.entitySet === set).map((r) => decodeURIComponent(toQueryString(model, r)));
   return { host, urls, requests };
 }
-const rowIds = () => [...document.querySelectorAll('tr[data-sk-row]')].map((r) => r.querySelector('td[data-col]')?.textContent);
+// the shown view's rows: the tables of views opened before stay, hidden (D70, sap.m.IconTabBar)
+const rowIds = () => [...document.querySelectorAll('tr[data-sk-row]')].filter((r) => !r.closest('[role="tabpanel"][style*="display: none"]')).map((r) => r.querySelector('td[data-col]')?.textContent);
 const shown = (ids: string[]) => waitFor(() => expect(rowIds()).toEqual(ids));
 const tab = (key: string) => document.querySelector<HTMLElement>(`[data-sk-list-tab="${key}"]`)!;
 const RESPONSIVE = { tableSettings: { type: 'ResponsiveTable' as const } };
@@ -199,5 +201,14 @@ describe('D63 silent initial focus (FE _focusSilent)', () => {
     expect(silent.length).toBeGreaterThan(0);
     expect(silent.every(Boolean)).toBe(true);
     expect(document.activeElement?.hasAttribute('data-sk-silent-focus')).toBe(false);
+  });
+
+  it('in the begin column of a FlexibleColumnLayout the list report\'s initial focus wins, not the variant button', async () => {
+    pointer(true);
+    const w = world();
+    render(w.host(<FlexibleColumnLayout layout="OneColumn" beginColumnPages={<LR />} />));
+    await shown(['o1', 'o2', 'o3']);
+    await waitFor(() => expect(document.activeElement?.closest('[data-sk-filter]')).not.toBeNull());
+    expect(document.activeElement?.closest('.sk-variant')).toBeNull();
   });
 });

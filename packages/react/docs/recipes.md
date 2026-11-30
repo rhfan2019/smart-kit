@@ -47,7 +47,7 @@ import ObjectPage from '@rhfan2019/smart-kit/v4/fe/templates/ObjectPage';
 
 /** `path` is an entity path such as "PurchaseOrders('4500000001')" (usually from the route). */
 export function PurchaseOrderObject({ path }: { path: string }) {
-  return <ObjectPage key={path} path={path} sectionLayout="Tabs" />;
+  return <ObjectPage path={path} sectionLayout="Tabs" />;
 }
 ```
 

@@ -5,7 +5,7 @@
 
 ## `@rhfan2019/smart-kit/context`
 
-`EntitySetHandle` (interface) · `MissingProviderError` (class) · `ServiceConfig` (interface) · `ServiceHandle` (interface) · `SmartKitContextValue` (interface) · `SmartKitProvider` (component) · `SmartKitProviderProps` (interface) · `useMetaModel` (hook) · `useService` (hook) · `useSmartKit` (hook) · `useText` (hook)
+`EntitySetHandle` (interface) · `InternalModel` (interface) · `MissingProviderError` (class) · `ServiceConfig` (interface) · `ServiceHandle` (interface) · `SmartKitContextValue` (interface) · `SmartKitProvider` (component) · `SmartKitProviderProps` (interface) · `useMetaModel` (hook) · `useService` (hook) · `useSmartKit` (hook) · `useText` (hook)
 
 ### `EntitySetHandle` — interface
 
@@ -16,6 +16,16 @@
 | `type` | **yes** | `EntityTypeModel` |  |
 | `ui` | **yes** | `EntityUi` |  |
 | `capabilities` | **yes** | `CapabilityModel` |  |
+
+### `InternalModel` — interface
+
+sap.fe's `internal` JSON model of the app, as far as the library uses it: `/deepestPath`, the path of the deepest object page bound (sap.fe.core.rootView.RootViewBaseController onContextBoundToView). A table row whose path starts it is the navigated one (FE TableFormatter navigatedRow → sap.m.ListItemBase `navigated`). Paths carry the service.
+
+| Member | Required | Type | Description |
+| --- | --- | --- | --- |
+| `getDeepestPath` | **yes** | `() => string \| undefined` |  |
+| `contextBound` | **yes** | `(path: string, service: string) => void` | RootViewBaseController onContextBoundToView: a page was bound to `path` of `service`. |
+| `subscribe` | **yes** | `(listener: () => void) => () => void` |  |
 
 ### `MissingProviderError` — class
 
@@ -54,6 +64,7 @@ new MissingProviderError(message?: string)
 | `pageState` | **yes** | `PageStateStore` |  |
 | `namespace` | **yes** | `string` |  |
 | `renderers` | **yes** | `RendererRegistry` |  |
+| `internal` | **yes** | `InternalModel` | sap.fe's `internal` model of the app (the root view's): here only `/deepestPath`. |
 | `timeZone` |  | `string` |  |
 | `navigation` |  | `NavigationAdapter` |  |
 
@@ -1170,6 +1181,7 @@ Props of `AdaptFiltersDialog` (see above).
 | `column` | **yes** | `number` | Column index (0 begin, 1 mid, 2 end). |
 | `layout` | **yes** | `LayoutType` | The current layout. |
 | `showBreadcrumbs` | **yes** | `boolean` | Breadcrumbs are only shown in full screen mode with one column (DP Header Title (3)). |
+| `rightmost` |  | `boolean` | Whether the column is the last one shown: only its page sets the initial focus (FE Fcl.controller onAfterRouteMatched calls onPageReady of the right-most view only). |
 | `fullScreen` |  | `{ active: boolean; toggle(): void }` | Layout actions of the mid and end column (FlexibleColumnLayoutActions): the layout to switch to. |
 | `close` |  | `() => void` | Closes the column (the layout without it). |
 | `paging` |  | `ColumnPaging` | Paging of the column (Paginator), given by the host. |
@@ -1558,6 +1570,7 @@ default(o: { service?: string; onDone?(r: ActionResult): void; }): ActionRunner
 | `column` | **yes** | `number` | Column index (0 begin, 1 mid, 2 end). |
 | `layout` | **yes** | `LayoutType` | The current layout. |
 | `showBreadcrumbs` | **yes** | `boolean` | Breadcrumbs are only shown in full screen mode with one column (DP Header Title (3)). |
+| `rightmost` |  | `boolean` | Whether the column is the last one shown: only its page sets the initial focus (FE Fcl.controller onAfterRouteMatched calls onPageReady of the right-most view only). |
 | `fullScreen` |  | `{ active: boolean; toggle(): void }` | Layout actions of the mid and end column (FlexibleColumnLayoutActions): the layout to switch to. |
 | `close` |  | `() => void` | Closes the column (the layout without it). |
 | `paging` |  | `ColumnPaging` | Paging of the column (Paginator), given by the host. |
@@ -1718,6 +1731,8 @@ default(o: ListQueryOptions): ListQueryResult
 | `rows` | **yes** | `Row[]` |  |
 | `isLoading` | **yes** | `boolean` |  |
 | `isFetching` | **yes** | `boolean` |  |
+| `isFetchingNextPage` | **yes** | `boolean` | The next page is loading (growing). |
+| `isPlaceholderData` | **yes** | `boolean` | The rows are those of the previous request while a new one loads (a rebind: new filters, search or sort). |
 | `error` | **yes** | `Error \| null` |  |
 | `hasMore` | **yes** | `boolean` |  |
 | `loadMore` | **yes** | `() => void` |  |
@@ -8060,6 +8075,7 @@ An action of a row (sap.m.ListItemAction of the list item aggregation `actions`)
 | `noData` |  | `ReactNode` | Content when there are no items (replaces `noDataText`). |
 | `showNoData` |  | `boolean` |  |
 | `busy` |  | `boolean` | Shows the busy indicator (rows are loading). |
+| `growingBusy` |  | `boolean` | Only the next page is loading (smart-kit internal): the growing trigger shows it; without it `busy` does. A rebind (busy, not growing) keeps the rows and shows the indicator over them, by the caller (sap.m.ListBase setBusy). |
 | `enableBusyIndicator` |  | `boolean` |  |
 | `growing` |  | `boolean` | Shows the items in pages: a "More" button or scrolling loads the next one. |
 | `growingThreshold` |  | `number` | Items per page when the table grows over `items` itself (no `hasMore`). |
@@ -8088,6 +8104,7 @@ An action of a row (sap.m.ListItemAction of the list item aggregation `actions`)
 | `inlineActions` |  | `(row: Row) => ReactNode` | Actions in a column at the end of each row. |
 | `changedKeys` |  | `Set&lt;string>` | Keys of rows marked as changed (continuous working mode). |
 | `rowHighlight` |  | `(row: Row) => string \| undefined` | Highlight of a row (sap.m.ListItemBase highlight: "error", "warning", "success", "information"; smart-kit internal). |
+| `rowNavigated` |  | `(row: Row) => boolean` | Whether a row is the navigated one (sap.m.ListItemBase `navigated`; smart-kit internal). |
 | `rowMarker` |  | `(row: Row) => ReactNode` | Content after the first cell (e.g. draft markers). |
 | `onSelectionChange` |  | `(e: Table$SelectionChangeEvent) => void` |  |
 | `onItemPress` |  | `(e: Table$ItemPressEvent) => void` |  |
@@ -8135,6 +8152,7 @@ Instance methods of sap.m.Table (through `ref`). Rows stand for the list items.
 | `noData` |  | `ReactNode` | Content when there are no items (replaces `noDataText`). |
 | `showNoData` |  | `boolean` |  |
 | `busy` |  | `boolean` | Shows the busy indicator (rows are loading). |
+| `growingBusy` |  | `boolean` | Only the next page is loading (smart-kit internal): the growing trigger shows it; without it `busy` does. A rebind (busy, not growing) keeps the rows and shows the indicator over them, by the caller (sap.m.ListBase setBusy). |
 | `enableBusyIndicator` |  | `boolean` |  |
 | `growing` |  | `boolean` | Shows the items in pages: a "More" button or scrolling loads the next one. |
 | `growingThreshold` |  | `number` | Items per page when the table grows over `items` itself (no `hasMore`). |
@@ -8163,6 +8181,7 @@ Instance methods of sap.m.Table (through `ref`). Rows stand for the list items.
 | `inlineActions` |  | `(row: Row) => ReactNode` | Actions in a column at the end of each row. |
 | `changedKeys` |  | `Set&lt;string>` | Keys of rows marked as changed (continuous working mode). |
 | `rowHighlight` |  | `(row: Row) => string \| undefined` | Highlight of a row (sap.m.ListItemBase highlight: "error", "warning", "success", "information"; smart-kit internal). |
+| `rowNavigated` |  | `(row: Row) => boolean` | Whether a row is the navigated one (sap.m.ListItemBase `navigated`; smart-kit internal). |
 | `rowMarker` |  | `(row: Row) => ReactNode` | Content after the first cell (e.g. draft markers). |
 | `onSelectionChange` |  | `(e: Table$SelectionChangeEvent) => void` |  |
 | `onItemPress` |  | `(e: Table$ItemPressEvent) => void` |  |
@@ -14437,7 +14456,7 @@ Props of the object page: the manifest settings (ObjectPageManifestSettings) plu
 
 | Member | Required | Type | Description |
 | --- | --- | --- | --- |
-| `path` | **yes** | `string` | Entity path, e.g. "Orders('1')" (FE: the route's binding context). Ignored in create mode. |
+| `path` | **yes** | `string` | Entity path, e.g. "Orders('1')" (FE: the route's binding context). Ignored in create mode. A new path rebinds the page in place (FE): the old object stays until the new one has arrived, then the page shows it at once, at the top and with its own state. Pass the new path; do not remount the page with `key={path}` (that shows an empty page first). While the new object loads it is laid out out of sight under `[data-sk-object-pending]`; the shown page is `.sk-object-page-switch__shown` (for test selectors). |
 | `service` |  | `string` | Name of the service in `SmartKitProvider` `services`; default: the provider's `defaultService`. |
 | `create` |  | `{ entitySet?: string; initial?: Row }` | Create mode: a new object of `entitySet` (default the `entitySet` / `contextPath` setting). |
 | `onCreated` |  | `(path: string) => void` | After a new object was saved; default NavigationAdapter.toObject. |
@@ -14477,13 +14496,13 @@ A row of the table, as sap.ui.model.odata.v4.Context: its entity path and its da
 
 ### `default` — component
 
-sap.fe.templates.ObjectPage. Instance methods of the object page (sap.fe.templates.ObjectPage.ExtensionAPI).
+sap.fe.templates.ObjectPage. A new `path` rebinds the page in place (FE ObjectPage: the view keeps its content and gets a new binding context): the old object stays on the screen until the new one has arrived, with its header, its forms and its first sub-tables, and is then replaced at once. Its state (mode, draft, messages, section, header, scroll position, the sub-tables' selection and paging) belongs to the object: the new one starts afresh. A rebind that takes longer than a second shows a busy indicator over the old object. Do not pass `key={path}`. Instance methods of the object page (sap.fe.templates.ObjectPage.ExtensionAPI).
 
 `import { default } from '@rhfan2019/smart-kit/v4/fe/templates/ObjectPage';`
 
 | Prop | Required | Type | Description |
 | --- | --- | --- | --- |
-| `path` | **yes** | `string` | Entity path, e.g. "Orders('1')" (FE: the route's binding context). Ignored in create mode. |
+| `path` | **yes** | `string` | Entity path, e.g. "Orders('1')" (FE: the route's binding context). Ignored in create mode. A new path rebinds the page in place (FE): the old object stays until the new one has arrived, then the page shows it at once, at the top and with its own state. Pass the new path; do not remount the page with `key={path}` (that shows an empty page first). While the new object loads it is laid out out of sight under `[data-sk-object-pending]`; the shown page is `.sk-object-page-switch__shown` (for test selectors). |
 | `service` |  | `string` | Name of the service in `SmartKitProvider` `services`; default: the provider's `defaultService`. |
 | `create` |  | `{ entitySet?: string; initial?: Row }` | Create mode: a new object of `entitySet` (default the `entitySet` / `contextPath` setting). |
 | `onCreated` |  | `(path: string) => void` | After a new object was saved; default NavigationAdapter.toObject. |

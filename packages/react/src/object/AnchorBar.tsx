@@ -99,7 +99,16 @@ export function SectionBar({ tabs: tabMode, landmark, ...p }: $AnchorBarSettings
     if (!el) return;
     el.scrollBy({ left: dir * Math.max(80, el.clientWidth * 0.7), behavior: 'smooth' });
   };
-  const reveal = (el: HTMLElement | null | undefined, duration?: number) => el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: duration === 0 ? 'auto' : undefined });
+  // Scrolls only the anchor list, horizontally. scrollIntoView would also scroll the page's scroll container, and
+  // any programmatic scroll of it, even by 0 px, cancels the smooth scroll to the section that the anchor started.
+  const reveal = (el: HTMLElement | null | undefined, duration?: number) => {
+    const list = listRef.current;
+    if (!el || !list || !list.contains(el)) return;
+    const l = list.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const delta = r.left < l.left ? r.left - l.left : r.right > l.right ? r.right - l.right : 0;
+    if (delta) list.scrollBy({ left: delta, behavior: duration === 0 ? 'instant' : 'auto' });
+  };
   useImperativeHandle(p.ref, () => ({
     scrollToSection: (sId, iDuration) => reveal(listRef.current?.querySelector<HTMLElement>(`[data-sk-anchor="${CSS.escape(sId)}"]`), iDuration),
     scrollToCurrentlySelectedSection: () => reveal(listRef.current?.querySelector<HTMLElement>('[aria-current="true"]')),

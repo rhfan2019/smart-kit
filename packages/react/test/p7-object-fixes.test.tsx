@@ -199,3 +199,23 @@ describe('column steps by container width', () => {
     expect(rule(1440, '.sk-form__grid')).toBe('var(--sk-form-cols-xl, 6)');
   });
 });
+
+describe('a section is one card (Horizon sap.uxap.ObjectPageSection)', () => {
+  const css = readFileSync(join(import.meta.dirname, '../src/theme/styles.css'), 'utf8');
+  const decl = (selector: string) => new RegExp(`^${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`, 'm').exec(css)?.[1] ?? '';
+
+  it('the section has the white background, border and corners; its title is inside it, with the inset of the content', () => {
+    expect(decl('.sk-section')).toContain('background: var(--sk-color-surface);');
+    expect(decl('.sk-section')).toContain('border: var(--sk-size-border) solid var(--sk-color-border);');
+    expect(decl('.sk-section')).toContain('border-radius: var(--sk-radius-panel);');
+    expect(decl('.sk-section__title')).toContain('padding: var(--sk-space-4) var(--sk-space-inset) 0;');
+    expect(decl('.sk-section__title')).toContain('margin: 0;');
+  });
+
+  it('sub-sections are no cards of their own: a line divides them; a table in a section has no border of its own', () => {
+    expect(decl('.sk-subsection')).not.toMatch(/background|border/);
+    expect(css).not.toMatch(/^\.sk-subsection(:has\([^)]*\))? \{[^}]*(background|border)/m);
+    expect(decl('.sk-subsection + .sk-subsection')).toContain('border-top: var(--sk-size-border) solid var(--sk-color-border);');
+    expect(decl('.sk-section__body .sk-table')).toContain('border: 0;');
+  });
+});

@@ -209,7 +209,8 @@ test('P2-LR-02 P2-LRC-09 multiple views in tabs: each tab has its own table tool
   await expect(page.locator('[data-sk-table-title]')).toHaveCount(1);
   await page.locator('[data-sk-list-tab="InDelivery"]').click();
   await waitForRows(page, 'PurchaseOrders');
-  await expect(page.locator('.sk-table__toolbar')).toHaveCount(1);
+  // one toolbar shown: the Open Orders table stays, hidden (D70, sap.m.IconTabBar)
+  await expect(page.locator('.sk-table__toolbar:visible')).toHaveCount(1);
   // the In Delivery view uses its own LineItem (delivery progress column)
   await expect(table(page, 'PurchaseOrders').locator('.ag-header-cell[col-id="DataFieldForAnnotation::UI.DataPoint#Delivery"]')).toBeVisible();
   await expect(table(page, 'PurchaseOrders').locator('.ag-header-cell[col-id="DataField::Status"]')).toHaveCount(0);

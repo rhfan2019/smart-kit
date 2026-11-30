@@ -11,8 +11,8 @@ import {
   STANDARD_VARIANT_ID, withHiddenFilters,
   type ChartModel, type DataPointModel, type EntityUi, type FilterOperatorOptions, type FilterState, type OperatorConfiguration, type InitialCondition, type MetaModel, type ValueRef, type Operator, type QueryRequest, type Row, type SortItem, type VariantContent, type ViewModel,
 } from '@rhfan2019/smart-kit-core';
-import { useQueries } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { keepPreviousData, useQueries } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   useMetaModel, usePageState, useService, useSmartKit, useText,
   type ExtendEntry,
@@ -37,6 +37,7 @@ import DynamicPageHeader from '../f/DynamicPageHeader';
 import Chart, { type $ChartActionGroupSettings, type $ChartActionSettings, type Chart$SelectionChangeEvent, type ChartQuery } from '../v4/fe/macros/Chart';
 import KPITag from '../v4/fe/macros/KPITag';
 import MessageProvider from '../kit/MessageProvider';
+import useColumn from '../kit/useColumn';
 import useMessages from '../kit/useMessages';
 
 /**
@@ -921,6 +922,16 @@ function positioned<T extends { position?: { anchor?: string; placement?: string
 
 // ---------------------------------------------------------------------------------------------- component
 
+/**
+ * An initial focus (FE onPageReady), not the user's: marked with data-sk-auto-focus until it is lost, so that it draws
+ * no focus ring before keyboard input (styles.css; util/inputModality focusInitially, which templates do not import).
+ */
+function focusInitially(el: HTMLElement, options?: FocusOptions): void {
+  el.dataset.skAutoFocus = '';
+  el.addEventListener('blur', () => { delete el.dataset.skAutoFocus; }, { once: true });
+  el.focus(options);
+}
+
 export function ListReport(props: $ListReportSettings) {
   return (
     <MessageProvider>
@@ -984,6 +995,9 @@ function ListReportInner(p: $ListReportSettings) {
   const wantedTab = navigationPending ? inbound?.selectedTab ?? view.tab : view.tab;
   const activeTab = wantedTab && tabs.some((x) => x.key === wantedTab) ? wantedTab : tabs[0]?.key;
   const activeQuick = quick.find((x) => x.key === view.quick) ?? quick[0];
+  // The views opened so far: their tables stay (sap.m.IconTabBar keeps the content of its filters).
+  const [openedTabs, setOpenedTabs] = useState<ReadonlySet<string>>(() => new Set());
+  if (activeTab && !openedTabs.has(activeTab)) setOpenedTabs(new Set(openedTabs).add(activeTab));
 
   const standard = useMemo<VariantContent>(
     () => (variantManagement === 'Control'
@@ -1068,6 +1082,9 @@ function ListReportInner(p: $ListReportSettings) {
   // LR-14: initial focus.
   const latestFilter = useRef(filter);
   latestFilter.current = filter;
+  const column = useColumn();
+  const latestColumn = useRef(column);
+  latestColumn.current = column;
   useEffect(() => {
     let tries = 0;
     let stopped = false;
@@ -1086,6 +1103,9 @@ function ListReportInner(p: $ListReportSettings) {
       if (focusedWith !== undefined && focusedWith !== expanded) { stopped = true; return; }
       const activeEl = document.activeElement;
       if (activeEl && activeEl !== document.body && activeEl !== document.documentElement) return;
+      // in a FlexibleColumnLayout only the page of the last column shown sets the focus (FE onPageReady of the
+      // right-most view): with an object page next to it, the object page does
+      if (latestColumn.current?.rightmost === false) return;
       let target: HTMLElement | null = null;
       if (expanded) {
         // FE _focusWhenHeaderExpanded: the first empty mandatory field; with initialLoad "Enabled" the search field or
@@ -1100,7 +1120,7 @@ function ListReportInner(p: $ListReportSettings) {
       if (target) {
         // data-sk-silent-focus: the field's useSilentDropdown (filter/silentFocus) keeps its list closed
         if (expanded) target.dataset.skSilentFocus = '';
-        target.focus();
+        focusInitially(target);
         delete target.dataset.skSilentFocus;
         focusedWith ??= expanded;
       }
@@ -1163,23 +1183,52 @@ function ListReportInner(p: $ListReportSettings) {
     lastToken.current = p.refreshToken;
     setRefreshRevision((n) => n + 1);
   }, [p.refreshToken]);
-  // The tables reload through their ref (sap.fe.macros.Table#refresh).
-  const tableRefs = useRef(new Set<{ refresh(): void }>());
-  const tableRef = useCallback((r: { refresh(): void } | null) => {
-    if (!r) return undefined;
-    tableRefs.current.add(r);
-    return () => { tableRefs.current.delete(r); };
-  }, []);
+  // The tables reload through their ref (sap.fe.macros.Table#refresh). The table of a view that is not shown is
+  // reloaded when its tab is opened again (FE MultipleModeControl setTabContentToBeRefreshedOnNextOpening).
+  const tableRefs = useRef(new Map<string, { refresh(): void }>());
+  const refCallbacks = useRef(new Map<string, (r: { refresh(): void } | null) => (() => void) | undefined>());
+  const tableRefFor = (key: string) => {
+    let cb = refCallbacks.current.get(key);
+    if (!cb) {
+      cb = (r) => {
+        if (!r) return undefined;
+        tableRefs.current.set(key, r);
+        return () => { if (tableRefs.current.get(key) === r) tableRefs.current.delete(key); };
+      };
+      refCallbacks.current.set(key, cb);
+    }
+    return cb;
+  };
+  const refreshOnOpening = useRef(new Set<string>());
   const refreshedRevision = useRef(refreshRevision);
   useEffect(() => {
     if (refreshedRevision.current === refreshRevision) return;
     refreshedRevision.current = refreshRevision;
-    for (const r of tableRefs.current) r.refresh();
-  }, [refreshRevision]);
+    for (const [key, r] of tableRefs.current) {
+      if (tabs.length > 1 && key !== activeTab) refreshOnOpening.current.add(key);
+      else r.refresh();
+    }
+  }, [refreshRevision]); // eslint-disable-line react-hooks/exhaustive-deps -- on a new revision only
+  useEffect(() => {
+    if (!activeTab || !refreshOnOpening.current.delete(activeTab)) return;
+    tableRefs.current.get(activeTab)?.refresh();
+  }, [activeTab]);
 
   // Counts (FE MultipleModeControl / QuickFilter with showCounts): `<set>/$count` with the view's selection variant
   // first, for the views that are not shown (the shown table counts its own rows).
-  const [activeCount, setActiveCount] = useState<number | undefined>(undefined);
+  // The count of each view (FE: the `tabsInternal` model's counts): the shown table reports its own; a count stays on its
+  // tab until the next one is in (no tab text that vanishes and comes back while a view is switched or reloaded).
+  const [tableCounts, setTableCounts] = useState<Record<string, number | undefined>>({});
+  const countSetters = useRef(new Map<string, (n: number | undefined) => void>());
+  const countSetterFor = (key: string) => {
+    let f = countSetters.current.get(key);
+    if (!f) {
+      f = (n) => setTableCounts((c) => (c[key] === n ? c : { ...c, [key]: n }));
+      countSetters.current.set(key, f);
+    }
+    return f;
+  };
+  const lastCounts = useRef(new Map<string, number>());
   const countRequest = (set: string, q: { filters: FilterState; search: string }): QueryRequest => ({
     source: { entitySet: set }, select: [], expand: [], orderBy: [], filters: q.filters,
     search: model.entitySets[set]!.capabilities.searchable && q.search ? q.search : undefined, count: false, hiddenFiltersFirst: true,
@@ -1191,6 +1240,7 @@ function ListReportInner(p: $ListReportSettings) {
   const countResults = useQueries({
     queries: countTargets.map((x) => ({
       queryKey: ['smart-kit', 'view-count', service.name, x.set, JSON.stringify(x.q), refreshRevision],
+      placeholderData: keepPreviousData,
       enabled: Boolean(x.q) && model.entitySets[x.set]!.capabilities.countable,
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         const req = countRequest(x.set, x.q!);
@@ -1283,12 +1333,19 @@ function ListReportInner(p: $ListReportSettings) {
     );
   };
 
+  const frozenQueries = useRef(new Map<string, unknown>());
   const pluralOf = (set: string) => { const typeName = model.entitySets[set]?.typeName; return typeName ? model.ui[typeName]?.headerInfo.typeNamePlural : undefined; };
   const table = (tab: ViewTab | undefined, key: string, title: string, extra?: { conditions?: InitialCondition[]; toolbarEnd?: ReactNode; main?: boolean; defaultSort?: SortItem[] }) => {
     const set = tab?.entitySet ?? entitySet;
     const main = extra?.main ?? (set === entitySet && (!tab?.metaPath || tab.metaPath === defaultMetaPath));
     const conditions = [...(tab?.conditions ?? []), ...(set === entitySet && activeQuick ? activeQuick.conditions : []), ...(extra?.conditions ?? [])];
     const q = queryFor(set, conditions);
+    // A hidden view's table keeps the query it was last shown with (FE MultipleModeControl _setInnerBinding: its
+    // binding is suspended); shown again it is rebound with the current one, its rows kept until the new ones are in.
+    if (tab && tabs.length > 1) {
+      if (tab.key === activeTab || !frozenQueries.current.has(key)) frozenQueries.current.set(key, q.query);
+      else q.query = frozenQueries.current.get(key) as typeof q.query;
+    }
     if (tab?.template) return tab.template();
     if (tab?.chart || (!tab && ui.defaultChart !== undefined && !defaultMetaPath)) return chart(set, tab?.chartMetaPath ?? '@com.sap.vocabularies.UI.v1.PresentationVariant', q.query);
     const type = tableTypeOf(set);
@@ -1332,9 +1389,10 @@ function ListReportInner(p: $ListReportSettings) {
         || (tab && tabs.length > 1 && (tset.header ?? pluralOf(set)) === tab.title) ? false : undefined,
       showRowCount: quick.length > 0 || p.views?.showCounts ? false : undefined,
       titleAddon: set === entitySet ? contentSwitch : undefined,
-      // only the shown view's table is mounted: the host gets the rows of the table it sees
-      onRowsChange: p.onRowsChange,
-      onCountChange: tab && tab.key === activeTab ? setActiveCount : undefined,
+      // the tables of views opened before stay mounted, hidden (FE MultipleModeControl: a table per tab, its binding
+      // suspended while the tab is not selected): the host gets the rows of the table it sees
+      onRowsChange: !tab || tabs.length < 2 || tab.key === activeTab ? p.onRowsChange : undefined,
+      onCountChange: tab && tab.key === activeTab ? countSetterFor(tab.key) : undefined,
       // the settings the object page's sub-tables map the same way (./tableManifest); each object is saved on its own
       ...tableSettingsOf(tset, { massEditGrouping: 'Isolated' }),
       // FE _getTableMode: a list report's grid tables are always "Auto" with at least 3 rows (rowCountMode / rowCount are not read)
@@ -1352,8 +1410,8 @@ function ListReportInner(p: $ListReportSettings) {
       <>
         {q.ignored.length ? <Text size="sm" c="dimmed" data-sk-ignored-filters>{t('views.ignoredFilters', { fields: q.ignored.join(', ') })}</Text> : null}
         {type === 'TreeTable'
-          ? <TreeTable key={key} ref={tableRef} {...common} disableLeafSelection={tset.disableLeafSelection} hierarchyQualifier={tset.hierarchyQualifier ?? (tset.type ? undefined : pairedHierarchy(model, set))} />
-          : <Table key={key} ref={tableRef} {...common} type={type} />}
+          ? <TreeTable key={key} ref={tableRefFor(key)} {...common} disableLeafSelection={tset.disableLeafSelection} hierarchyQualifier={tset.hierarchyQualifier ?? (tset.type ? undefined : pairedHierarchy(model, set))} />
+          : <Table key={key} ref={tableRefFor(key)} {...common} type={type} />}
       </>
     );
   };
@@ -1368,7 +1426,9 @@ function ListReportInner(p: $ListReportSettings) {
       <Tabs value={activeTab} onChange={(v) => v && setView((s) => ({ ...s, tab: v }))} keepMounted={false} className="sk-list-tabs" data-sk-list-tabs>
         <Tabs.List className="sk-list-tabs__list">
           {tabs.map((x) => {
-            const n = !showCounts || x.template ? undefined : x.key === activeTab ? activeCount : countOf(`tab:${x.key}`);
+            let n = !showCounts || x.template ? undefined : x.key === activeTab ? tableCounts[x.key] : countOf(`tab:${x.key}`);
+            if (n !== undefined) lastCounts.current.set(x.key, n);
+            else if (showCounts && !x.template) n = lastCounts.current.get(x.key);
             return (
               <Tabs.Tab key={x.key} value={x.key} data-sk-list-tab={x.key}>
                 <span data-sk-tab-text>{x.title}</span>
@@ -1378,7 +1438,8 @@ function ListReportInner(p: $ListReportSettings) {
           })}
         </Tabs.List>
         {tabs.map((x) => (
-          <Tabs.Panel key={x.key} value={x.key} className="sk-list-tabs__panel">
+          // sap.m.IconTabBar keeps the content of a tab opened before (FE: a table per tab); one never opened is not rendered
+          <Tabs.Panel key={x.key} value={x.key} className="sk-list-tabs__panel" keepMounted={openedTabs.has(x.key)}>
             {table(x, x.key, x.title)}
           </Tabs.Panel>
         ))}
@@ -1472,7 +1533,8 @@ function ListReportInner(p: $ListReportSettings) {
     : <VariantManagement variants={variants} content={content} onSelect={apply} standardName={p.title} supportApplyAutomatically={!liveMode} creationAllowed={p.canSaveVariants} />;
 
   return (
-    <div ref={rootRef} className={['sk-list-report', responsive ? 'sk-list-report--responsive' : '', p.stickyMultiTabHeader === false ? 'sk-list-report--static-tabs' : '', p.className].filter(Boolean).join(' ')}>
+    // data-sk-initial-focus: the page sets its initial focus (LR-14); a FlexibleColumnLayout leaves it to the page
+    <div ref={rootRef} data-sk-initial-focus="" className={['sk-list-report', responsive ? 'sk-list-report--responsive' : '', p.stickyMultiTabHeader === false ? 'sk-list-report--static-tabs' : '', p.className].filter(Boolean).join(' ')}>
       <DynamicPage
         fitContent={!responsive}
         headerPinned={view.headerPinned ?? false}

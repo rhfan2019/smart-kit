@@ -14,6 +14,8 @@ import ObjectPageAccessibleLandmarkInfo from '../src/uxap/ObjectPageAccessibleLa
 import ObjectPageDynamicHeaderTitle from '../src/uxap/ObjectPageDynamicHeaderTitle';
 import ObjectPageLayout from '../src/uxap/ObjectPageLayout';
 import { SmartKitProvider } from '../src/context/SmartKitProvider';
+import { useColumn } from '../src/page/columnContext';
+import { focusInitially } from '../src/util/inputModality';
 import { smartKitMantineTheme } from '../src/theme/mantine';
 
 const wrap = (children: ReactNode) => (
@@ -160,6 +162,43 @@ describe('FlexibleColumnLayout landmarkInfo, autoFocus, separators', () => {
   it('AL-05 FlexibleColumnLayout: autoFocus false leaves the focus', () => {
     render(fcl({ layout: 'OneColumn', autoFocus: false }));
     expect(screen.getByRole('button', { name: 'first' })).not.toHaveFocus();
+  });
+
+  it('AL-05 FlexibleColumnLayout: a page that sets its own initial focus is left to it (FE Fcl.view.xml autoFocus="false")', () => {
+    render(fcl({ layout: 'OneColumn', beginColumnPages: <div data-sk-initial-focus=""><button type="button">variant</button></div> }));
+    expect(screen.getByRole('button', { name: 'variant' })).not.toHaveFocus();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('AL-05 FlexibleColumnLayout: the auto focus draws no focus ring before keyboard input', () => {
+    render(fcl({ layout: 'OneColumn' }));
+    const first = screen.getByRole('button', { name: 'first' });
+    expect(first).toHaveFocus();
+    expect(first).toHaveAttribute('data-sk-auto-focus');
+    first.blur();
+    expect(first).not.toHaveAttribute('data-sk-auto-focus');
+  });
+
+  it('D64 input modality: no keyboard before any input, so an initial focus draws no ring; keyboard after a key press', () => {
+    const b = document.createElement('button');
+    document.body.append(b);
+    focusInitially(b);
+    expect(b).toHaveFocus();
+    expect(document.documentElement.dataset.skInput).not.toBe('keyboard');
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(document.documentElement.dataset.skInput).toBe('keyboard');
+    fireEvent.pointerDown(document);
+    expect(document.documentElement.dataset.skInput).toBe('pointer');
+    b.remove();
+  });
+
+  it('D64 FlexibleColumnLayout: the column context tells the last column shown (only its page sets the initial focus)', () => {
+    const Probe = ({ name }: { name: string }) => <span data-testid={name}>{String(useColumn()?.rightmost)}</span>;
+    const { rerender } = render(fcl({ autoFocus: false, layout: 'OneColumn', beginColumnPages: <Probe name="b" />, midColumnPages: <Probe name="m" /> }));
+    expect(screen.getByTestId('b')).toHaveTextContent('true');
+    rerender(fcl({ autoFocus: false, layout: 'TwoColumnsMidExpanded', beginColumnPages: <Probe name="b" />, midColumnPages: <Probe name="m" /> }));
+    expect(screen.getByTestId('b')).toHaveTextContent('false');
+    expect(screen.getByTestId('m')).toHaveTextContent('true');
   });
 
   it('AL-05 FlexibleColumnLayout: a newly shown column and a new page in the focused column take the focus', () => {

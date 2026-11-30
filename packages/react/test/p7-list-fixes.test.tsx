@@ -79,7 +79,8 @@ function world(variants: VariantStore = new MemoryVariantStore(), model = baseMo
   const urls = (set: string) => requests.filter((r) => r.source.entitySet === set).map((r) => decodeURIComponent(toQueryString(model, r)));
   return { host, urls, requests };
 }
-const rowIds = () => [...document.querySelectorAll('tr[data-sk-row]')].map((r) => r.querySelector('td[data-col]')?.textContent);
+// the shown view's rows: the tables of views opened before stay, hidden (D70, sap.m.IconTabBar)
+const rowIds = () => [...document.querySelectorAll('tr[data-sk-row]')].filter((r) => !r.closest('[role="tabpanel"][style*="display: none"]')).map((r) => r.querySelector('td[data-col]')?.textContent);
 const shown = (ids: string[]) => waitFor(() => expect(rowIds()).toEqual(ids));
 const tab = (key: string) => document.querySelector<HTMLElement>(`[data-sk-list-tab="${key}"]`)!;
 const activeTab = () => document.querySelector('[data-sk-list-tab][aria-selected="true"]')?.getAttribute('data-sk-list-tab');
@@ -121,20 +122,22 @@ describe('S29: table configuration per entity set (FE getManifestControlConfigur
 
     fireEvent.click(tab('tasks'));
     await shown(['t1', 't2']);
+    // the shown view (the Orders table stays, hidden)
+    const panel = [...document.querySelectorAll<HTMLElement>('[role="tabpanel"]')].find((x) => x.style.display !== 'none')!;
     // the Tasks table: its own actions, columns, header and additional properties — not the main table's
-    expect(document.querySelector('[data-sk-action="confirm"]')).not.toBeNull();
-    expect(document.querySelector('[data-sk-action="main"]')).toBeNull();
-    expect(document.querySelector('th[data-col="who"]')?.textContent).toContain('Who');
-    expect(document.querySelector('th[data-col="area"]')).toBeNull();
-    expect([...document.querySelectorAll('td[data-col="who"]')].map((c) => c.textContent)).toEqual(['by ann', 'by bob']);
-    expect(document.querySelector('[data-sk-table]')?.textContent).toContain('My tasks');
+    expect(panel.querySelector('[data-sk-action="confirm"]')).not.toBeNull();
+    expect(panel.querySelector('[data-sk-action="main"]')).toBeNull();
+    expect(panel.querySelector('th[data-col="who"]')?.textContent).toContain('Who');
+    expect(panel.querySelector('th[data-col="area"]')).toBeNull();
+    expect([...panel.querySelectorAll('td[data-col="who"]')].map((c) => c.textContent)).toEqual(['by ann', 'by bob']);
+    expect(panel.querySelector('[data-sk-table]')?.textContent).toContain('My tasks');
     expect(w.urls('Tasks').some((u) => /\$select=[^&]*Secret/.test(u))).toBe(true);
     expect(w.urls('Orders').some((u) => /Secret/.test(u))).toBe(false);
     await waitFor(() => expect(rows.mock.lastCall?.[0].map((r: Row) => r.ID)).toEqual(['t1', 't2']));
     // the selected contexts of the action carry the additional property
-    fireEvent.click(document.querySelector('tr[data-sk-row] input[type="checkbox"]')!);
-    await waitFor(() => expect(document.querySelector<HTMLButtonElement>('[data-sk-action="confirm"]')!.disabled).toBe(false));
-    fireEvent.click(document.querySelector('[data-sk-action="confirm"]')!);
+    fireEvent.click(panel.querySelector('tr[data-sk-row] input[type="checkbox"]')!);
+    await waitFor(() => expect(panel.querySelector<HTMLButtonElement>('[data-sk-action="confirm"]')!.disabled).toBe(false));
+    fireEvent.click(panel.querySelector('[data-sk-action="confirm"]')!);
     expect(taskPress.mock.lastCall?.[0].selectedContexts.map((c: { getObject(): Row }) => c.getObject().Secret)).toEqual(['s1']);
   });
 

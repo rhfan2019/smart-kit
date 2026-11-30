@@ -25,7 +25,8 @@ import { AgGridReact } from 'ag-grid-react';
 import { ChevronDown, ChevronRight, Copy, Download, ListCollapse, ListTree, Maximize2, Minimize2, MoreHorizontal, Search, Settings2, Sparkles, X } from 'lucide-react';
 import { lazy, Suspense, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { actionPaths, isActionAvailable, useActionRunner, type ActionResult } from '../actions/useActionRunner';
-import { useService, useSmartKit, useText } from '../context/SmartKitProvider';
+import { BUSY_INDICATOR_DELAY, useDelayed } from '../util/useDelayed';
+import { internalPath, useDeepestPath, useService, useSmartKit, useText } from '../context/SmartKitProvider';
 import { useEditSideEffects, usePendingChanges } from '../edit/pending';
 import { calcColumnWidth, calcTypeWidth } from './columnWidth';
 import type { TitleLevel } from '../controls/types';
@@ -36,6 +37,7 @@ import { Field, type Field$ChangeEvent, type FieldFormatOptions } from '../field
 import { fieldValue, getPath } from '../field/values';
 import { useMessages } from '../messages/MessageContext';
 import { DraftIndicator } from '../object/DraftIndicator';
+import { growingWaits } from '../object/scroll';
 import { IllustratedMessage, type IllustratedMessageSize } from '../controls/display/IllustratedMessage';
 import { smartKitGridTheme } from '../theme/agGrid';
 import { applyExtensions, type ExtendEntry } from '../util/extend';
@@ -1100,6 +1102,7 @@ function TableCore(p: CoreSettings) {
   ensureGridModules();
   useEffect(trackInputModality, []); // focus ring of cells only after keyboard input
   const service = useService(p.service);
+  const deepestPath = useDeepestPath();
   const { navigation, intlLocale, timeZone } = useSmartKit();
   const t = useText();
   const page = useDynamicPage();
@@ -1360,6 +1363,9 @@ function TableCore(p: CoreSettings) {
     () => (pending && parent ? pending.apply(source, listQuery.rows, (r) => `${parent.path}/${parent.navigation}${keyPredicate(type, r)}`, { createAtEnd: p.creationMode?.createAtEnd }) : undefined),
     [pending, pending?.version, source, listQuery.rows, type, p.creationMode?.createAtEnd], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // A rebind keeps the old rows (useListQuery); the busy indicator comes over them only when it takes longer than
+  // sap.ui.core.Control busyIndicatorDelay (ListBase _onBindingDataRequestedListener → setBusy).
+  const rebindBusy = useDelayed(listQuery.isPlaceholderData && listQuery.isFetching, BUSY_INDICATOR_DELAY);
   const list = useMemo(
     () => (pendingRows ? { ...listQuery, rows: pendingRows.rows, count: listQuery.count === undefined ? undefined : listQuery.count + pendingRows.added - pendingRows.removed } : listQuery),
     [pendingRows, listQuery],
@@ -1807,6 +1813,18 @@ function TableCore(p: CoreSettings) {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runner is stable enough; rebuilt with its inputs
   }, [p.extend, p.actions, p.actionGroups, p.actionOverflowGroups, modelActions, canCreate, canDelete, canMassEdit, t, targetOf, leafEntities]);
+  /**
+   * FE TableFormatter navigatedRow: the row is navigated when `/deepestPath` of the internal model (the object page bound
+   * last, RootViewBaseController onContextBoundToView) starts with the row's path.
+   */
+  const rowNavigated = (row: Row): boolean => deepestPath !== undefined && row[TRANSIENT_ID] === undefined && deepestPath.indexOf(internalPath(pathOf(row), service.name)) === 0;
+  // the grid applies getRowClass when it draws a row: a new navigated row redraws the rows
+  const drawnDeepest = useRef(deepestPath);
+  useEffect(() => {
+    if (drawnDeepest.current === deepestPath) return;
+    drawnDeepest.current = deepestPath;
+    if (mode === 'grid') apiRef.current?.redrawRows();
+  }, [deepestPath, mode]);
   /** Row highlight (FE TableFormatter rowHighlighting): 1 Error, 2 Warning, 3 Success, 5 Information; a new draft is Information. */
   const rowState = (row: Row): string | undefined => {
     // A constant (EnumMember) reaches FE's formatter as the enum name, which is no valid highlight: FE logs an error and
@@ -2346,7 +2364,7 @@ function TableCore(p: CoreSettings) {
     if (!el || !scrollGrowing || typeof IntersectionObserver === 'undefined') return;
     const obs = new IntersectionObserver(([e]) => {
       const l = latestList.current;
-      if (e!.isIntersecting && l.hasMore && !l.isFetching) { l.loadMore(); setOwn((s) => ({ ...s, loaded: l.rows.length + growSize })); }
+      if (e!.isIntersecting && !growingWaits(el) && l.hasMore && !l.isFetching) { l.loadMore(); setOwn((s) => ({ ...s, loaded: l.rows.length + growSize })); }
     }, { rootMargin: '0px 0px 120px 0px' });
     obs.observe(el);
     return () => obs.disconnect();
@@ -2422,6 +2440,7 @@ function TableCore(p: CoreSettings) {
       growingScrollToLoad
       hasMore={list.hasMore}
       busy={list.isFetching}
+      growingBusy={list.isFetchingNextPage}
       onUpdateStarted={() => list.loadMore()}
       autoPopinMode
       fixedLayout={false}
@@ -2441,6 +2460,7 @@ function TableCore(p: CoreSettings) {
       noData={noDataContent}
       popinLayout={p.popinLayout}
       rowHighlight={rowState}
+      rowNavigated={rowNavigated}
       changedKeys={new Set(Object.keys(overrides))}
       rowMarker={marker}
     />
@@ -2483,7 +2503,7 @@ function TableCore(p: CoreSettings) {
           : { rowData: list.rows, domLayout: 'autoHeight' as const })}
       getRowId={(r) => (r.rowPinned ? `${TOTAL_ROW}:${r.rowPinned}` : groupOf(r.data) ? `${GROUP_ROW}:${groupOf(r.data)!.key}${groupOf(r.data)!.bottom ? ':bottom' : ''}` : keyOf(r.data as Row))}
       pinnedBottomRowData={pinnedBottom}
-      getRowClass={(r) => (r.node.rowPinned ? 'sk-table__total-row' : groupOf(r.data) ? 'sk-table__group-row' : r.data && rowState(r.data as Row) ? `sk-table__row--${rowState(r.data as Row)}` : undefined)}
+      getRowClass={(r) => (r.node.rowPinned ? 'sk-table__total-row' : groupOf(r.data) ? 'sk-table__group-row' : r.data ? [rowState(r.data as Row) ? `sk-table__row--${rowState(r.data as Row)}` : '', rowNavigated(r.data as Row) ? 'sk-table__row--navigated' : ''].filter(Boolean).join(' ') || undefined : undefined)}
       rowSelection={selection === 'None' ? undefined : selection === 'Single'
         ? { mode: 'singleRow', checkboxes: true, enableClickSelection: false, isRowSelectable: (n) => selectable(n.data as Row | undefined), hideDisabledCheckboxes: true }
         : { mode: 'multiRow', checkboxes: true, headerCheckbox: mode === 'auto' && p.enableSelectAll !== false, enableClickSelection: false, isRowSelectable: (n) => selectable(n.data as Row | undefined), hideDisabledCheckboxes: true }}
@@ -2565,7 +2585,7 @@ function TableCore(p: CoreSettings) {
           {responsiveTable}
           {(!executed || empty) && !error && !responsive ? <div className="sk-table__nodata" data-sk-nodata>{noDataContent}</div> : null}
           {p.showOverlay ? <div className="sk-table__overlay" data-sk-overlay><Text>{t('page.overlay')}</Text></div> : null}
-          {p.busy || (list.isFetching && mode === 'auto' && list.rows.length === 0) ? <div className="sk-table__busy" role="status" aria-label={t('table.loading')} data-sk-busy /> : null}
+          {p.busy || (list.isFetching && mode === 'auto' && list.rows.length === 0) || rebindBusy ? <div className="sk-table__busy" role="status" aria-label={t('table.loading')} data-sk-busy /> : null}
         </div>
         {preview ? (
           <div className="sk-table__show-all">

@@ -33,7 +33,8 @@ export function recordOData(page: Page): { urls: string[]; requests: Request[] }
   return rec;
 }
 
-export const table = (page: Page, entitySet: string) => page.locator(`[data-sk-table="${entitySet}"]`);
+// visible only: the list report keeps the tables of views opened before, hidden (D70, sap.m.IconTabBar)
+export const table = (page: Page, entitySet: string) => page.locator(`[data-sk-table="${entitySet}"]`).filter({ visible: true });
 
 /** Waits until a grid shows data rows and returns the title text. */
 export async function waitForRows(page: Page, entitySet: string) {

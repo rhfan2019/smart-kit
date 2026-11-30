@@ -47,7 +47,10 @@
 /* ---------------------------------------------------------------- dynamic page */
 .sk-dynamic-page { overflow-anchor: none; display: flex; flex-direction: column; background: var(--sk-color-page); color: var(--sk-color-text); font-family: var(--sk-font-sans); font-size: var(--sk-text-body); min-height: 100%; }
 .sk-dynamic-page--fill { height: 100%; min-height: 0; --sk-sticky-top: var(--sk-sticky-offset-none); }
-.sk-dynamic-page__sticky { position: sticky; top: var(--sk-sticky-top); z-index: 3; background: var(--sk-page-header-bg); }
+/* Stacking of the page's own sticky parts over the content: title area 6 > header buttons bar 5 (its buttons hang over
+   the anchor bar; it slides under the title area) > anchor bar and footer 4 > anything sticky or raised in the content
+   (table toolbars and headers, totals, view tabs, row swipe content: 3 at most), which slides under them. */
+.sk-dynamic-page__sticky { position: sticky; top: var(--sk-sticky-top); z-index: 6; background: var(--sk-page-header-bg); }
 .sk-dynamic-page__title { padding: var(--sk-space-4) var(--sk-space-page-x) var(--sk-space-3); }
 /* Snap on click: the title bar toggles the header where it has no active element. */
 .sk-dynamic-page__title[data-snap] { cursor: pointer; }
@@ -65,16 +68,16 @@
 .sk-dynamic-page__message { margin-top: var(--sk-space-3); }
 .sk-dynamic-page__header { background: var(--sk-page-header-bg); padding: var(--sk-space-2) var(--sk-space-page-x) var(--sk-space-4); }
 /* Expand/collapse and pin: centred on the bottom border of the header, half above and half below it (LR-12, OP-02). */
-.sk-dynamic-page__features { position: relative; z-index: 2; height: 0; border-bottom: var(--sk-size-border) solid var(--sk-color-border); }
+.sk-dynamic-page__features { position: relative; z-index: 5; height: 0; border-bottom: var(--sk-size-border) solid var(--sk-color-border); }
 .sk-dynamic-page__features-buttons { position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%); display: flex; gap: var(--sk-space-2); padding: 0 var(--sk-space-2); }
 .sk-dynamic-page__features-buttons .mantine-ActionIcon-root { box-shadow: var(--sk-shadow-1); }
 .sk-dynamic-page__features + .sk-dynamic-page__navigation, .sk-dynamic-page__sticky:has(> .sk-dynamic-page__features) + .sk-dynamic-page__navigation { padding-top: var(--sk-space-4); }
 .sk-dynamic-page__sentinel { height: var(--sk-size-border); margin-top: calc(-1 * var(--sk-size-border)); }
 .sk-dynamic-page__avatar { flex: none; }
-.sk-dynamic-page__navigation { position: sticky; z-index: 1; border-bottom: var(--sk-size-border) solid var(--sk-color-border); background: var(--sk-page-header-bg); }
+.sk-dynamic-page__navigation { position: sticky; z-index: 4; border-bottom: var(--sk-size-border) solid var(--sk-color-border); background: var(--sk-page-header-bg); }
 .sk-dynamic-page__content { flex: 1 1 auto; min-height: 0; padding: var(--sk-space-5) var(--sk-space-page-x); display: flex; flex-direction: column; gap: var(--sk-space-5); }
 .sk-dynamic-page--fill .sk-dynamic-page__content { overflow: hidden; }
-.sk-dynamic-page__footer { position: sticky; bottom: 0; background: var(--sk-color-surface); border-top: var(--sk-size-border) solid var(--sk-color-border); padding: var(--sk-space-3) var(--sk-space-page-x); box-shadow: var(--sk-shadow-1); }
+.sk-dynamic-page__footer { position: sticky; bottom: 0; z-index: 4; background: var(--sk-color-surface); border-top: var(--sk-size-border) solid var(--sk-color-border); padding: var(--sk-space-3) var(--sk-space-page-x); box-shadow: var(--sk-shadow-1); }
 
 /* ---------------------------------------------------------------- filter bar */
 .sk-filterbar { display: flex; align-items: flex-end; gap: var(--sk-filterbar-gap); flex-wrap: wrap; }
@@ -164,13 +167,22 @@
 .sk-object-page--title-on-left .sk-subsection { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); column-gap: var(--sk-space-5); }
 .sk-object-page--title-on-left .sk-subsection > :not(.sk-subsection__header) { grid-column: 2; }
 .sk-object-page--child .sk-dynamic-page__header { border-left: var(--sk-size-accent-line) solid var(--sk-color-border); }
+/* Rebind of an object page (ObjectPage path change): the new object is laid out out of sight, at the width of the
+   page, until it has arrived; a slow one shows the busy indicator over the old object (UI5 busyIndicatorDelay) */
+.sk-object-page-switch { position: relative; }
+.sk-object-page-switch__shown { display: contents; }
+.sk-object-page-switch__pending { position: fixed; top: 0; left: 0; height: 100vh; overflow: hidden; visibility: hidden; pointer-events: none; z-index: -1; }
+.sk-object-page-switch__busy { position: absolute; inset: 0; z-index: 7; display: flex; align-items: flex-start; justify-content: center; padding-top: var(--sk-space-8); background: var(--sk-color-overlay); }
 .sk-object-page__sections { display: flex; flex-direction: column; gap: var(--sk-space-section); }
-.sk-section { scroll-margin-top: var(--sk-space-5); outline: none; }
-.sk-section__message { margin-bottom: var(--sk-space-3); }
-.sk-section__title { margin: 0 0 var(--sk-space-4); font-size: var(--sk-text-section-title); font-weight: var(--sk-font-weight-bold); }
-.sk-section__body { display: flex; flex-direction: column; gap: var(--sk-space-6); }
-.sk-subsection { background: var(--sk-color-surface); border: var(--sk-size-border) solid var(--sk-color-border); border-radius: var(--sk-radius-panel); outline: none; }
-.sk-subsection:has(> .sk-table) { background: transparent; border: 0; }
+/* Horizon (sap.uxap.ObjectPageSection): a section is one white card; its title is the card's heading and its
+   sub-sections are parts of that card, divided by a line, never cards of their own. A table in it is no card either. */
+.sk-section { scroll-margin-top: var(--sk-space-5); outline: none; background: var(--sk-color-surface); border: var(--sk-size-border) solid var(--sk-color-border); border-radius: var(--sk-radius-panel); }
+.sk-section__message { padding: var(--sk-space-4) var(--sk-space-inset) 0; }
+.sk-section__title { margin: 0; padding: var(--sk-space-4) var(--sk-space-inset) 0; font-size: var(--sk-text-section-title); font-weight: var(--sk-font-weight-bold); }
+.sk-section__body { display: flex; flex-direction: column; }
+.sk-subsection { outline: none; }
+.sk-subsection + .sk-subsection { border-top: var(--sk-size-border) solid var(--sk-color-border); }
+.sk-section__body .sk-table { border: 0; }
 .sk-subsection__header { display: flex; align-items: center; gap: var(--sk-space-3); padding: var(--sk-space-4) var(--sk-space-inset) 0; }
 .sk-subsection__title { margin: 0; font-size: var(--sk-text-body); font-weight: var(--sk-font-weight-bold); }
 .sk-subsection__actions { margin-left: auto; }
@@ -392,7 +404,7 @@
 .sk-dynamic-page--letterboxing > * { width: 100%; max-width: var(--sk-size-letterbox); margin-left: auto; margin-right: auto; }
 
 /* ==== phase 2: tables, list report, object page, messages, layout (docs/13) */
-.sk-visually-hidden { position: absolute; width: var(--sk-size-border); height: var(--sk-size-border); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sk-visually-hidden { position: absolute; width: var(--sk-size-border); height: var(--sk-size-border); padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sk-title--h3 { font-size: var(--sk-text-h3); }
 .sk-title--h4 { font-size: var(--sk-text-h4); }
 .sk-title--h5 { font-size: var(--sk-text-h5); }
@@ -542,6 +554,9 @@ tr.sk-rtable__total > * { position: sticky; top: auto; bottom: 0; z-index: 2; bo
 .sk-fcl__separator { cursor: col-resize; touch-action: none; }
 .sk-fcl__grip { position: absolute; inset: 0; }
 .sk-fcl__grip:focus-visible { outline: var(--sk-size-accent-line) solid var(--sk-color-focus); outline-offset: calc(-1 * var(--sk-size-accent-line)); }
+/* An initial focus (FlexibleColumnLayout autoFocus, the pages' initial focus; inputModality focusInitially) shows its
+   ring only after keyboard input; important, so that a host's unlayered or later :focus-visible rule does not draw it */
+:root:not([data-sk-input='keyboard']) [data-sk-auto-focus]:focus-visible { outline: none !important; box-shadow: none !important; }
 .sk-fcl[data-resizing] { user-select: none; cursor: col-resize; }
 .sk-fcl__column[hidden] { display: none; }
 .sk-fcl__column > .sk-list-report { height: 100%; }
@@ -833,3 +848,8 @@ tr.sk-rtable__total > * { position: sticky; top: auto; bottom: 0; z-index: 2; bo
 .sk-cell__group { display: flex; flex-direction: column; }
 .sk-cell__group-label { margin-inline-end: var(--sk-space-1); color: var(--sk-color-text-muted); }
 .sk-cell__connected { display: inline-flex; white-space: nowrap; }
+
+/* sap.m.ListItemBase navigated (FE TableFormatter navigatedRow): a bar at the end of the row, as sapMLIBNavigated
+   (0.1875rem, sapList_SelectionBorderColor); the grid table's row the same (sap.ui.table RowSettings navigated) */
+.sk-rtable__row[data-sk-navigated] > td:last-child { box-shadow: inset -0.1875rem 0 0 var(--sk-color-primary); }
+.sk-table__row--navigated .ag-cell.ag-column-last { box-shadow: inset -0.1875rem 0 0 var(--sk-color-primary); }

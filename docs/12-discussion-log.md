@@ -1150,3 +1150,133 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 **补充（消费方实测 0.6.0-dev.1 后）**：初始焦点放进第一个筛选字段（Mantine TagsInput）时，字段一获得焦点就打开下拉，选项的弹出层盖住了“折叠页头”按钮。FE 用 `_focusSilent` 设初始焦点（“the silent attribute suppresses typeahead opening”），只放焦点、不打开值帮助或建议。改为同样：列表页设初始焦点时给字段加 `data-sk-silent-focus`，`ConditionInput` 的 TagsInput 和可搜索的 Select 用受控下拉（`filter/silentFocus.ts` 的 `useSilentDropdown`），带这个标记的那次 focus 不打开下拉，用户点击或 Tab 进入仍照常打开。测试：单元 2 条（去掉修复后都失败），E2E AC-LR-14 加一条（390×844，`/contacts` 首个字段 ContactID：修复前 `aria-expanded` 为 true，修复后 false，点击仍打开）。版本 `0.6.0-dev.2`。
 
 **版本**：四个包升到 `0.6.0-dev.1`，本地打 tgz 给消费方联调（不发 npm；待发的 changesets 都是 minor，正式发版时是 0.6.0）。
+
+## D64 分栏布局里的列表页初始焦点；重新进入时的页头状态（2026-11-28）
+
+**背景**：消费方 inspire-eps-ontology 的“采购发票”列表页放在 `FlexibleColumnLayout` 的第一列（`variantManagement: "Page"`、`initialLoad: "Enabled"`）。一进入页面，焦点落在标题的视图按钮（`.sk-variant__button`）上，还画出了焦点环。另一个问题：用户在列表里滚动一次，页头收起，之后从菜单重新进入（不是浏览器后退），页头仍然收起，筛选栏看不见（宿主用 `createSessionPageStateStore`）。
+
+**核对**（UI5 / FE 1.154 源码，`.cache/ui5/1.154.0`）：
+1. `sap.m.NavContainer.onAfterRendering`：第一次渲染时，若 `autoFocus` 为 true 且不在弹出层里，`_applyAutoFocusTo` 把焦点给页面里第一个可聚焦元素；导航后（`_afterNavigation` › `_applyAutoFocus`）只在焦点原来在“来源页”里时移动。`sap.f.FlexibleColumnLayout` 的 `autoFocus` 默认 true，`_createNavContainer` 把它传给三列的 NavContainer。smart-kit 的实现与此一致。
+2. 但 FE 的根视图 `sap.fe.core.rootView.Fcl`（`Fcl.view.xml`）写的是 `<FlexibleColumnLayout id="appContent" … autoFocus="false">`，`setAutoFocus(false)` 传给了三个 NavContainer；`Fcl.controller` 的 `onAfterRouteMatched` 在最右侧视图 pageReady 之后只用 `setProperty("autoFocus", true, true)` 改回，不经过 setter，NavContainer 仍然不自动聚焦。初始焦点由页面的 `onPageReady` 设置（列表页 `_setInitialFocus` / `_focusWhenHeaderExpanded`，D63）。所以在 FE 里，首屏的列表页不会被分栏布局抢焦点。
+3. FE `ViewState` 的控件状态处理器里有 `"sap.f.DynamicPage": { retrieve: { headerExpanded }, apply: setHeaderExpanded }`，页头展开状态和筛选栏、表格、变体一起存在 iAppState 里。只有 URL 带 `sap-iapp-state`（后退、前进、书签、分享的链接，`NavType.iAppState`）时才应用；从菜单或磁贴进入时 URL 不带这个键，是 `NavType.initial`，所有控件按初始状态（页头展开）。也就是说，FE 恢复不恢复是整体的，不是页头单独的；判断依据是 URL 里的状态键。
+
+**改动**（按建议）：
+1. **问题 1**：`ListReport` 的根节点带 `data-sk-initial-focus`（页面自己设置初始焦点，LR-14）；`FlexibleColumnLayout` 的 autoFocus 遇到列里有这个标记的页面就不设焦点，交给页面，对应 FE `Fcl.view.xml` 的 `autoFocus="false"` 加页面 `onPageReady`。其他页面（没有这个标记的，例如对象页显示态和自由内容）照旧按 `sap.m.NavContainer` 自动聚焦；这类由布局设的焦点带 `data-sk-auto-focus`，在键盘输入前不画焦点环（沿用 `data-sk-input='keyboard'` 的机制，`FlexibleColumnLayout` 现在也安装 `trackInputModality`），失去焦点后去掉标记。
+2. **问题 2：不改**。smart-kit 把页头状态和筛选、排序、列、滚动位置放在同一份页面状态里，和 FE 的 iAppState 一样整体恢复；后退时恢复页头状态正是 FE 的行为。“从菜单进入不恢复”在 FE 里靠 URL 里有没有 `sap-iapp-state` 区分，smart-kit 按 NAV-06 不读 `window.history` / `window.location`，这个判断属于宿主：宿主决定注入的 `PageStateStore` 里有什么。只把页头单独改成不恢复，会让后退时的行为和 FE 不一致，而且筛选、滚动位置在菜单重新进入时同样会恢复，问题并不在页头。宿主想做到 FE 的效果，可以让页面状态跟随历史条目（例如把存储的键前缀放进 `history.state`，相当于 iAppState 的键；从菜单进入时是新的历史条目、新的前缀），或者在菜单进入时用新的命名空间。
+3. **测试**：单元 `ui5-ctl6-layout.test.tsx` 2 条（带标记的页面不被自动聚焦；自动焦点带 `data-sk-auto-focus`、失去焦点后去掉），`lr-header-views.test.tsx` 1 条（列表页在分栏布局第一列，焦点在筛选字段，不在视图按钮）；三条在旧代码上都失败。E2E 新增 P2-FCL-06（`/fcl`：焦点在筛选字段或“执行”，视图按钮没有焦点）。
+
+**没做**：对象页在 FE 里显示态的初始焦点也由 `onPageReady` 设置（smart-kit 的对象页只在编辑态设初始焦点），这次没有给对象页加标记，分栏布局对它仍按 NavContainer 自动聚焦。版本号不变（`0.6.0-dev.2`），重新打 tgz 给消费方联调，不提交。
+
+**补充（消费方装了第一版后，分栏直接打开对象页）**：`?object=…` 直接打开时，第二列的对象页仍被分栏布局自动聚焦到第一个可聚焦元素（标题栏的分享按钮），画出了被裁切的焦点环。核对 FE 1.154：
+1. `ObjectPageController.onPageReady` 只在 `forceFocus` 时设焦点：显示态 `getFirstClickableElement`（页脚第一个强调动作，否则标题动作里第一个可见且可用的，`sap.fe.macros.Share` 只看可见），编辑态 `_updateFocusInEditMode`。`forceFocus` 来自 `RouterProxy._bForceFocus`：应用启动时为 true，向下导航（列表 → 对象）为 false、回到上层为 true。
+2. `Fcl.controller.onAfterRouteMatched` 只对最右侧的视图调用 `onPageReady`，所以两列都显示时只有对象页设焦点，列表页不设。
+3. 分栏布局本身不自动聚焦（第一版已核对）。所以对象页也应该自己管初始焦点。
+
+**改动**：
+1. `ObjectPage` 根节点也带 `data-sk-initial-focus`，分栏布局把它留给页面。显示态的初始焦点按 `getFirstClickableElement` 设置；`forceFocus` 用“当前没有焦点”近似（直接打开时没有焦点 = 启动；从列表点行时焦点在行上 = 向下导航，不抢）。smart-kit 不读 history（NAV-06），回到上层的情况也落在“没有焦点”里。
+2. `ColumnContextValue` 新增 `rightmost`（是否是显示的最后一列）；列表页（LR-14）和对象页只在最右列（或不在分栏布局里）时设初始焦点。
+3. 焦点环：布局和页面设的初始焦点都带 `data-sk-auto-focus`（`util/inputModality` 的 `focusInitially`，模板受 AC-BOOT-01 限制，在模板里内联同样的标记）。样式改为不限于 `.sk-fcl`，并加 `!important`：smart-kit 的样式在 `@layer smart-kit` 里时，宿主不分层的或更靠后的 `:focus-visible` 规则会盖过普通声明，`!important` 的层内声明不会被盖过。没有任何输入时文档上没有 `data-sk-input`，即不是键盘模式（单测确认）。消费方为什么在第一版里仍看到环，没在 06 里复现；demo 里第一版对分享 / 编辑按钮不画环，宿主规则盖过是最可能的原因，这一版用 E2E 加宿主规则验证。
+4. **测试**：单元 `ui5-ctl6-layout.test.tsx` 加 2 条（没有输入时不是键盘模式、按键后是、点按后是 pointer；列上下文的 `rightmost`）；E2E P2-FCL-07（直接打开 `/fcl?object=…`：焦点在第二列的“编辑”，第一列不抢；加上宿主自己的 `button:focus-visible` 规则后仍不画环，按键后画）、P2-FCL-08（点行打开对象页，焦点不进第二列）。新增的单测和 E2E 在改动前都失败。
+
+
+## D65 对象页：一个分组是一张白卡片，标题在卡片里（2026-11-30）
+
+**起因**：消费方（06 的“SAP 系统”对象页）审查时指出分组标题和字段脱开：标题画在灰底上，下面的字段另装进一张带边框的白卡片（`.sk-subsection`）。
+
+**决定**（按 Horizon 的 sap.uxap.ObjectPageSection）：
+1. 卡片画在分组（`.sk-section`）上：白底、边框、圆角；分组标题和消息条在卡片里，左右内边距与内容相同（`--sk-space-inset`）。
+2. 子分组不再是卡片：没有底色和边框，多个子分组之间用一条细线分开，不卡片套卡片。
+3. 分组里的表格不画自己的边框（`.sk-section__body .sk-table { border: 0; }`），表格标题栏读成卡片的一部分；只有一张表的分组，表格标题栏就在卡片顶部（OP-12 ④ 不变）。
+4. 标题去冗余规则（OP-12）和“标题在左”布局不变；第一段在锚点栏下隐藏的标题仍不占位（`.sk-visually-hidden` 补 `padding: 0`）。只用已有令牌。
+5. **测试**：单元 `p7-object-fixes.test.tsx` 加 2 条（卡片在分组上、子分组和表格没有自己的边框），E2E `p7-object-fixes.spec.ts` 加 2 条（联系人“活动”的两个子分组都在一张卡片里、中间一条线；采购订单项目的“历史”“定价”里的表格没有边框、在标题下面）。新增的单测在改动前失败。
+
+## D66 对象页锚点：点击后立即平滑滚动；表格工具栏不盖住锚点栏（2026-11-30）
+
+**起因**：消费方（06 的 SAP 连接对象页，滚动容器是 `.sk-fcl__column`）点锚点时卡顿：回第一个分组要停 1.5 秒才一下跳到顶；去其他分组没有动画，100–230ms 后跳到位，中间还有回弹。
+
+**原因**：
+1. `AnchorBar` 在选中的锚点变化时用 `scrollIntoView({ block: 'nearest', inline: 'nearest' })` 把它露出来。`scrollIntoView` 也会滚动祖先滚动容器；即使竖直方向不用动，对容器的这次程序化滚动也会取消正在进行的平滑滚动。点锚点时 `useSectionScrollSpy` 先 `setActive`，于是平滑滚动刚开始就被取消：回顶分支只能等 1500ms 的兜底，其他分支靠 100ms 轮询用 `'auto'` 补发，所以是跳的。
+2. 补发时用 `'auto'`：内容在滚动中变高（表格边滚边加载行）时，最后一步是跳的。
+3. 另外发现：`--sk-sticky-offset` 只算了标题高度，没算锚点栏；对象页里响应式表格的粘性工具栏（z-index 2）停在标题下面，正好盖住锚点栏（z-index 1）。滚到子表时锚点栏看不见也点不到。
+
+**决定**：
+1. `AnchorBar` 的 reveal 只横向滚动锚点列表本身（`list.scrollBy`），不再用 `scrollIntoView`。
+2. `useSectionScrollSpy`：补发的滚动也是平滑的；回第一个分组时，只要滚动停在半路就平滑补发，1500ms 的直接跳到顶只作最后兜底。
+3. `DynamicPage` 量出粘性子页头（锚点栏）的高度，计入 `--sk-sticky-offset`；内容里的粘性元素停在锚点栏下面。列表页没有粘性子页头，不受影响。
+4. ObjectPage 入口的体积预算 136 → 137 KB（改动前已是 135.9 KB）。
+5. **测试**：E2E P2-FCL-09（1400×750，FCL 第二列，不减弱动效）：去“项目”300ms 内开始移动、不回弹、1 秒内到位；回第一个分组 300ms 内开始、1 秒内到顶、页头展开；滚到子表上时工具栏在锚点栏下面、锚点能点到。分别去掉两处修复，这条测试都会失败。
+6. 未解决：从顶部直接去最后一个分组时，上方的表格边滚边加载行，目标一直下移，约 1.3–1.5 秒才停稳，没有跳动。
+
+## D67 对象页原地换对象（FE rebind）；锚点滚动改为 600ms 的 swing 缓动（2026-11-30）
+
+**起因**：消费方（06）在 FCL 里换行时对象页闪烁：页面都用 `<ObjectPage key={object}>`，换行即重新挂载，先变成空壳（标题变成类型名、骨架），数据分几次填进来，高度来回变，滚动位置和页头状态也重置。锚点滚动修好后（D66）仍不够顺滑。
+
+**换对象（ObjectPage）**：
+1. 新的 `path` 在原地换绑定（FE ObjectPage rebind），不再需要也不应再用 `key={path}`：旧对象留在屏幕上；新对象在同一位置、同样宽度的隐藏层（`[data-sk-object-pending]`，`inert`、`aria-hidden`）里挂载，等对象数据（或错误）到了、视口附近不再有加载中的部分（子表、页头分面，以及即将进入视口的懒加载分区）再一次换上，最多等 3 秒。超过 1 秒还没到（UI5 `busyIndicatorDelay`），在旧对象上盖忙碌指示。
+2. 每个对象一个页面实例：编辑态、草稿、消息、选中的分组 / 页签、页头展开、子表的选择和分页都属于对象，新对象从头开始；换上时滚到顶部（与换上在同一帧）。隐藏层里的实例不设初始焦点、不恢复分组。
+3. 隐藏期间文档里有两份对象页 DOM：测试选择器取 `.sk-object-page-switch__shown` 下的。demo 的 FCL 页去掉了 `key`；整页路由（ObjectRoute）仍带 key（它还随 service、fe 等参数换页）。
+4. 晚到的高度回缩：demo 里换上后只有一次高度变化；06 的那一次（1038ms）没有在 demo 复现。现在加载中的部分（`aria-busy`）在换上前都会等到，若仍有，请把 06 的那一块告诉我们。
+
+**锚点滚动**（对照 OpenUI5 1.154 源码：sap.uxap.ObjectPageLayout `scrollToSection`、`_scrollTo`、`_preloadSectionsOnBeforeScroll`、`_correctScrollPositionIfNeeded`，sap.uxap LazyLoading，sap.ui.core.delegate.ScrollEnablement `_scrollTo`）：
+1. 逐帧记录（1400×750，7 个分组）：浏览器原生平滑滚动是先快后慢的减速曲线，尾巴 700ms 以上；途经的懒加载分区在滚动中渲染（项目表），出现 50–94ms 的长帧，页面变高，目标中途改变，第一次滚动停在半路，约 130ms 后又补发第二次。
+2. 时长和缓动照 UI5：`_iScrollToSectionDuration` 600ms，ScrollEnablement 用 jQuery `animate`，默认缓动是 swing（0.5 − cos(πp)/2）。smart-kit 用 rAF 自己做，每帧重新取目标位置，位移单调、不越过目标；只在用户输入（滚轮、触摸、按键、点按）时中断。减弱动效时时长为 0。
+3. 先吸附页头再滚（UI5：目标在吸附位置之后、页头展开时先 `_scrollTo(iSnapPosition, 0)` 并 `_toggleHeader`）：先一步滚过页头并同步把页头切成收起状态（`DynamicPage` 的 `snapDistance` / `snapNow`），再开始动画，途中粘性区高度不再变化。
+4. 懒加载照 UI5：滚动途中暂停（`LazyLoading.suppress`），途经的分区不渲染；目标及其后共 3 个分区在开始 50ms 后预加载（桌面 `NUMBER_OF_SUBSECTIONS_TO_PRELOAD.ScrollToSection` 3，桌面上延迟 50ms），到位时内容已在；结束后恢复。懒加载的判断：视口下方提前 200px，视口上方只算露出来的（UI5 只加载视口里的子分区），上方的分区到位后加载会把看到的内容往下推。
+5. 结束时修正一次（`_correctScrollPositionIfNeeded`），之后 1 秒内只在目标因布局变化移动时跟上（晚到的内容、进入编辑态时重新挂载）；别人的滚动不改变目标，不会被拉回。
+6. 结果：点击后约 50–70ms 开始；从顶部出发时先一步收起页头，再约 600ms 平滑到位；没有停顿，没有第二次滚动，到位后不再跳。
+
+**测试**：E2E P2-FCL-10（换行：只出现旧、新两个标题，视口里没有占位或忙碌区，高度只变一次，新对象在顶部、页头展开、显示态）、P2-FCL-11（慢的换绑：0.5 秒时没有忙碌指示，1 秒后有，旧对象仍在下面）、长页面锚点（7 个分组：从顶部出发先有一步不超过页头高度的吸附；300ms 内开始、1 秒内到位、单调、没有连续两帧不动、没有一帧快过 swing 峰值速度的 1.5 倍）；P2-FCL-04 的选择器改为取显示中的页面；AC-OP-02（平滑滚动）按钮位置改为等滚动结束；S42 的位置改为一次量完（页头分面数据可能在两次测量之间到达）。ObjectPage 入口体积预算 137 → 138 KB，styles.css 30 → 31 KB。文档：pitfalls、README、recipes 和 `path` 的说明。
+
+## D68 锚点滚动以手感为准：点击当帧开始、ease-out、按距离 250–450ms（2026-11-30）
+
+**起因**：06 的逐帧实测（生产构建、帧率正常）：点击约 100ms 后才动；从顶部出发先瞬跳 80px（预吸附页头）再停 2 帧；swing 缓入，前 100ms 几乎不动，点击后约 200ms 才看得出在动；共约 720ms。用户觉得“不丝滑”。
+
+**决定**（这一轮以手感为准，下列几点有意偏离 D67 所照的 sap.uxap 做法）：
+1. 点击当帧开始：页头靠滚动吸附时，`collapseThen` 直接执行，不再等两帧；第一步在点击后的第一帧，按一帧的进度走。
+2. 缓动改为 ease-out（cubic），时长按距离：200ms + 每 8px 1ms，取 250–450ms。UI5 是 600ms 的 swing（缓入缓出），前 100ms 几乎不动，叠加响应延迟，读起来像迟钝。
+3. 不再预吸附页头（UI5：先一步滚到吸附位置并切换页头，再开始动画）。逐帧看，这一步本身是一次顿挫，同步切换页头又让首帧变成 70–100ms 的长帧。现在页头在途中靠滚动自然吸附，粘性区只变约 11px，目标每帧重新读取，能平滑接住。
+4. 每帧位移 = 本帧缓动增量 × 到当前目标的剩余距离：目标移动时平滑跟上，不出现不动的帧。长帧最多按两帧推进，不会一帧走一大段。
+5. 预加载只加载目标分区本身，并在点击时就加载（UI5 是目标及其后共 3 个、桌面上延迟 50ms）。预加载后面的大表格会拖慢首帧，或在途中造成 30ms 左右的长帧；后面的分区到位后再按位置加载，它们在目标下方，不推动看到的内容。
+6. 表格的滚动加载在跳转滚动途中暂停，触发器被吸顶区盖住时也不加载（`growingWaits`）。原来动画经过子表时，触发器被判为可见，于是连续加载下一页；`.sk-dynamic-page` 上 `overflow-anchor: none`，上方变高就把看到的内容一次次往下推（实测到位后又跳了 3 次、每次约 490px）。
+7. 回到顶部：页头在滚过它时重新展开，粘性标题由收起变展开，高度约差 11px，这一处布局变化无法去掉（页头展开就是这次变化）。它现在出现在动画中段而不是最后几帧，页面高度随即恢复，不留净变化。
+
+**结果**（demo，1400×750，7 个分组）：点击后第一帧就开始移动（页面上第一次交互约 50ms，其余约 30ms）；第一帧位移约为总距离的 10–15%；到位用时 230–430ms；每帧都在前进，没有回退；结束后不再变化。
+
+**测试**：长页面锚点的 E2E 改为按上述标准验收（第二个采样帧内开始移动、第一帧位移 ≥ 总距离的 5%、500ms 内结束且之后不变、中间每帧都前进且不回退），从顶部、页中、回顶三种方向各测一次；连跑 5 次通过。
+
+## D69 内容从页签栏下面滑过：页面粘性部分的层级；粘性偏移按 border-box 量（2026-11-30）
+
+**起因**：06 实测，页头收起后点页签滚动，子表的粘性工具栏和标题从页签栏上面扫过，页头收起按钮那一带在闪。
+
+**原因**：
+1. 层级：页签栏 `.sk-dynamic-page__navigation` 的层级是 1，子表工具栏是 2、合计行是 2、行内滑出按钮是 3。表格滚出时，粘性工具栏被表格底边推着上移，压过页签栏。页脚没有层级，合计行也能压到它上面。
+2. 偏移：D66 让 `--sk-sticky-offset` 计入页签栏高度，但 ResizeObserver 默认只观察内容盒。页头收起后，分面条移进标题区，页签栏失去上内边距（57→45px），这一变化没有被量到。偏移因此多了 12px，工具栏停在页签栏下沿以下 12px，表格行从缝里露出来。
+
+**决定**：
+1. 页面自身粘性部分的层级：标题区 6 > 分面条 5（它的按钮半截伸进页签栏；滚动时它从标题区下面滑过）> 页签栏、页脚 4 > 内容里任何粘性或抬高的元素（子表工具栏、表头、合计行、列表页签、行内滑出按钮，最高 3）。换对象时的忙碌遮罩为 7，盖住整页。
+2. 标题区和页签栏的高度按 border-box 观察（`ResizeObserver` `box: 'border-box'`）。
+
+**测试**：E2E（p7-object-fixes）：吸顶时子表工具栏的上沿等于页签栏下沿、表头的上沿等于工具栏下沿；点 4 个页签滚动时，逐帧用 `elementFromPoint` 扫页签栏区域，只命中页签栏、标题区或分面条里的元素。两处修复分别撤掉时，这条测试都会失败。截图确认页头展开、收起时，分面条上的按钮仍在页签栏上面。
+
+## D70 列表页视图切换不闪、打开对象的行标为 navigated：照 sap.fe 的 MultipleModeControl、ListBase 和 deepestPath（2026-11-30）
+
+**起因**：06 的“大模型”页（`views` 三个页签：全部 / 在用 / 停用，`showCounts`；右列 FCL 开着对象页）实测：一，切换视图页签时表格区闪得厉害；二，对象页打开后，列表里对应的行没有标成选中（navigated）。
+
+**UI5 依据**（SAPUI5 1.154.0 源码）：
+1. 视图：`sap/fe/templates/ListReport/controls/MultipleModeControl.ts`。每个 IconTabFilter 各有一张表，控件一直在；`_setInnerBinding` 让选中页签的表 `resumeBinding`，其余 `suspendBinding`；`setTabContentToBeRefreshedOnNextOpening` 让隐藏页签的表下次打开时再刷新。sap.m.IconTabBar 切换时只换显示，不重建表。
+2. 重新绑定：`sap/m/GrowingEnablement.js` `updateItems`，`getContexts` 发出请求（`aContexts.dataRequested`）而 diff 为空时直接 return，旧行保留，新数据到了再替换。`sap/m/ListBase.js` `_onBindingDataRequestedListener → _showBusyIndicator → setBusy(true)`，忙碌指示照 `busyIndicatorDelay`（默认 1000ms）延迟出现；`dataReceived` 之后撤掉。
+3. navigated：`sap/fe/core/converters/controls/Common/Table.ts` 的 `rowNavigated` = `formatResult([pathInModel("/deepestPath", "internal")], tableFormatters.navigatedRow)`；`sap/fe/macros/formatters/TableFormatter.ts` `navigatedRow`：`deepestPath.indexOf(行的路径) === 0`。`/deepestPath` 只在 `sap/fe/core/rootView/RootViewBaseController.ts` `onContextBoundToView` 里写：页面绑定到某个对象时，若这个路径不是原 deepestPath 的前缀，就改成这个路径；从不清空。`sap/m/ListItemBaseRenderer.js`：navigated 的行 `aria-current=true`，行尾一条 `sapMLIBNavigated`（Horizon：0.1875rem 宽，`sapList_SelectionBorderColor`）。
+
+**原因**：
+1. 列表页的视图用 Mantine Tabs，`keepMounted={false}`：每次切换都卸载旧表、重建新表（工具栏、列、个性化、行全部重来）。
+2. 非树表的列表查询换条件时不保留旧数据：新 key 没有缓存时行先变空、出现忙碌层，数据回来再出现。
+3. 页签计数：选中页签的数是表格报上来的单个状态，换页签时先显示上一个页签的数；其他页签的 `$count` 换 key 时变成 undefined，`(n)` 消失再出现，页签宽度跟着跳。
+4. 没有 deepestPath，表格行没有 navigated 状态。
+
+**决定**：
+1. 打开过的视图的表保留挂载并隐藏（`Tabs.Panel keepMounted`，React Activity），没打开过的不渲染。隐藏的表冻结在最后一次显示时的查询上，不发请求（相当于 suspendBinding）；再显示时换成当前查询，条件没变就不请求。宿主刷新（`refreshToken`）只刷新当前视图的表，其余的在下次打开时刷新。`onRowsChange` 只接当前视图的表。
+2. `useListQuery` 换条件时保留旧行（TanStack `keepPreviousData`），直到新数据回来；`isPlaceholderData`、`isFetchingNextPage` 加进结果。表格在重新绑定超过 1000ms 时才显示忙碌层（`useDelayed`，`BUSY_INDICATOR_DELAY`）；表尾的“加载更多”只在加载下一页时出现。
+3. 页签计数按页签记住，新值到之前显示上一次的值；其他页签的 `$count` 查询也保留旧值。
+4. SmartKitProvider 加一个 FE 式的 internal model，只有 `/deepestPath`（`internal.contextBound(path, service)`，规则同 `onContextBoundToView`，路径带服务名）。对象页在绑定路径变化时自己上报；表格用 `useDeepestPath()`，行路径是它的前缀时标为 navigated：响应式表 `aria-current="true"`、`data-sk-navigated`，最后一格右侧 0.1875rem 的竖条；网格表行加 `sk-table__row--navigated`，最后一列的格子画同样的竖条，deepestPath 变化时重绘行。不另加宿主接口：列表和对象页在同一个 SmartKitProvider 下即可。和 FE 一样，关掉对象页后标记仍留在最后打开的行上；关掉第三列后，对象页子表里那一行仍标着。
+
+**测试**：E2E（p7-list-fixes）D70 两条：视图切回已打开的页签时逐帧都有行、同一个表格节点、无忙碌层、计数一直在；改条件重新绑定时逐帧都有旧行、忙碌层在 1s 之后才出现；隐藏期间条件变了的视图再打开时保留旧行直到新数据；FCL 打开对象后对应行标为 navigated、换对象后标记移动、打开子对象后对象页子表的行标为 navigated、竖条只在最后一列。三处修复（保留挂载、保留旧行、上报 deepestPath）分别撤掉，测试都会失败。单测：deepestPath 的更新规则。测试辅助函数 `table()` 和单测的 `rowIds` 只看显示中的表。体积预算：Table / TreeTable 104 → 105，ListReport 144 → 145。

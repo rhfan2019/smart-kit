@@ -53,7 +53,8 @@ const MODULE_BUDGETS = {
   // 100 → 102 (D54, D55): the toolbar's end buttons in "More" on narrow tables, the pending sub-table writes
   // +1 KB (web-app-template 2026-11-23): noDataText, key texts of transient rows, qualified sub-table presentation, calendar locale
   // 103 → 104 (D60): editable cells in edit mode and inline creation as a table row (the old creation form is gone)
-  'v4/fe/macros/Table': 104, 'v4/fe/macros/TreeTable': 104, 'v4/fe/macros/Chart': 49, 'v4/fe/macros/FilterBar': 33,
+  // 104 → 105 (D70): the navigated row (FE deepestPath) and a rebind that keeps the rows, busy after the delay
+  'v4/fe/macros/Table': 105, 'v4/fe/macros/TreeTable': 105, 'v4/fe/macros/Chart': 49, 'v4/fe/macros/FilterBar': 33,
   'kit/ConditionInput': 24, 'kit/ValueHelpDialog': 23,
   // stage 7 (D48): Chart's action groups (split button, AI marker); Timeline grew with the shared texts
   'suite/ui/commons/Timeline': 17,
@@ -61,8 +62,11 @@ const MODULE_BUDGETS = {
   // FE header action order, the stage 6 object page settings and Field's growth; ObjectPage 130 → 132 (D54, D55: the
   // automatic sub-table type and the pending sub-table writes); ListReport 140 → 142 (D56: column widths by content,
   // sap.m.table.Util.calcColumnWidth); both +1 (D60: the table's editable cells); ObjectPage 134 → 136 (D61: the
-  // Common.SideEffects runtime of a draft, from core)
-  'v4/fe/templates/ListReport': 144, 'v4/fe/templates/ObjectPage': 136,
+  // Common.SideEffects runtime of a draft, from core); ObjectPage 136 → 137 (D64 the initial focus, D66 the anchor bar
+  // scrolls only itself, a smooth re-issued scroll to the section, table toolbars under the anchor bar); 137 → 138 (D67:
+  // the rebind of a new path in place)
+  // 144 → 145 (D70): a table per view opened (kept hidden, its query frozen), counts kept on the tabs
+  'v4/fe/templates/ListReport': 145, 'v4/fe/templates/ObjectPage': 138,
 };
 
 /** Budgets for what an application ships when it imports only this (React and React DOM excluded). */
@@ -158,7 +162,7 @@ for (const name of moduleNames) {
 // P5: one stylesheet for all components (styles.css imports tokens.css). 13 → 16 KB with the cards (ADR-028, about 4 KB).
 const css = ['styles.css', 'tokens.css'].reduce((n, f) => n + gzipSync(readFileSync(join(REACT_DIST, f))).length, 0) / 1024;
 // 16 → 17 KB: data-sk-theme selectors beside the former data-theme ones (S7), FCL separator, relative dates (S6, S23)
-report('@rhfan2019/smart-kit/styles.css (with tokens.css)', css, 30); // 29 → 30 (0.5.0, D51): block grid steps, hidden first section title // 27 → 29: page controls of stage 2 (title toolbar, anchor bar, micro chart sizes) // 17 → 27 with the controls (docs/26, about 8 KB) and the tree table
+report('@rhfan2019/smart-kit/styles.css (with tokens.css)', css, 31); // 30 → 31 (D65, D67): the section card, the object page rebind // 29 → 30 (0.5.0, D51): block grid steps, hidden first section title // 27 → 29: page controls of stage 2 (title toolbar, anchor bar, micro chart sizes) // 17 → 27 with the controls (docs/26, about 8 KB) and the tree table
 
 console.log('\nWhat an application ships (everything except React):');
 for (const s of SCENARIOS) report(s.name, await bundle(s.code, reactOnly), s.budget);

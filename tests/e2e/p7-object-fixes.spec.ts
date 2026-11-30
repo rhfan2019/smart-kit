@@ -56,9 +56,9 @@ test('S42 the first section shows no title under the anchor bar; screen readers 
   const t = await box(title);
   expect(t.width).toBeLessThanOrEqual(2);
   expect(t.height).toBeLessThanOrEqual(2);
-  const s = await box(first);
-  const sub = await box(first.locator('[data-sk-subsection]'));
-  expect(sub.y - s.y).toBeLessThan(2);
+  // measured in one go: the header facets may arrive between two measurements and move the whole section
+  const offset = await first.evaluate((s) => s.querySelector('[data-sk-subsection]')!.getBoundingClientRect().top - s.getBoundingClientRect().top);
+  expect(offset).toBeLessThan(2);
   // the name is what the anchor bar shows, and the accessible name of the region and of its heading
   await expect(page.locator('[data-sk-anchor="GeneralInformation"]')).toHaveText(name);
   await expect(first).toHaveAttribute('aria-label', name);
@@ -126,4 +126,145 @@ test('forms adapt by the width of the form, not of the window: 1 column, then 3,
   expect(f.width).toBeLessThan(1440);
   expect(f.columns).toBe(step(f.width, [1, 3, 4, 6]));
   expect(f.columns).toBeLessThan(6);
+});
+
+/** Background colour, border width and box of an element. */
+const look = (l: Locator) => l.first().evaluate((el) => {
+  const s = getComputedStyle(el); const r = el.getBoundingClientRect();
+  return { bg: s.backgroundColor, border: s.borderTopWidth, top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+});
+const TRANSPARENT = 'rgba(0, 0, 0, 0)';
+
+test('a section is one white card: its title and all its sub-sections are inside it, sub-sections are no cards (Horizon)', async ({ page }) => {
+  await open(page, `/purchasing/object?path=${encodeURIComponent('SupplierContacts(5c0a0001-0d4e-4f00-8a00-000000001eef)')}`);
+  const section = page.locator('[data-sk-section="ContactActivity"]');
+  await expect(section.locator('[data-sk-subsection]')).toHaveCount(2);
+  const s = await look(section);
+  expect(s.bg).not.toBe(TRANSPARENT);
+  expect(s.border).toBe('1px');
+  const title = await look(section.locator('> .sk-section__title'));
+  expect(title.top).toBeGreaterThan(s.top);
+  expect(title.left).toBeGreaterThan(s.left);
+  const subs = section.locator('[data-sk-subsection]');
+  for (const i of [0, 1]) {
+    const sub = await look(subs.nth(i));
+    expect(sub.bg).toBe(TRANSPARENT);
+    expect(sub.bottom).toBeLessThanOrEqual(s.bottom);
+    expect(sub.left - s.left).toBeLessThan(2); // flush with the card: no card inside the card
+  }
+  expect((await look(subs.nth(0))).border).toBe('0px');
+  expect((await look(subs.nth(1))).border).toBe('1px'); // a line between sub-sections
+});
+
+test('a table in a section is part of the card: no border of its own, its title bar at the top of the card', async ({ page }) => {
+  await open(page, `/purchasing/object?path=${encodeURIComponent("PurchaseOrders('4500000001')/_Item(PurchaseOrder='4500000001',PurchaseOrderItem=10)")}`);
+  const history = page.locator('[data-sk-section="History"]'); // only a table: the table title is the section title
+  await history.scrollIntoViewIfNeeded();
+  const s = await look(history);
+  const table = await look(history.locator('.sk-table'));
+  expect(table.border).toBe('0px');
+  expect(table.top - s.top).toBeLessThan(2);
+  const pricing = page.locator('[data-sk-section="Pricing"]'); // a table and a form: both in the card under its title
+  const p = await look(pricing);
+  const t = await look(pricing.locator('> .sk-section__title'));
+  const pt = await look(pricing.locator('.sk-table'));
+  expect(pt.border).toBe('0px');
+  expect(pt.top).toBeGreaterThan(t.bottom - 1);
+  expect(pt.bottom).toBeLessThanOrEqual(p.bottom);
+});
+
+test('anchors on a long page (7 sections): the scroll starts in the frame of the click, eases out, takes at most 500 ms, moves in every frame, never back, and stays where it ends', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 750 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' }); // smooth scrolling (the config reduces motion)
+  await open(page, orderPath('4500000001', { extra: '&extra=3' }));
+  await expect(page.locator('[data-sk-anchor]')).toHaveCount(7);
+  await page.waitForTimeout(500);
+  const scroller = page.locator('#demo-main');
+  /** Clicks an anchor; per frame from the press on: [ms since the press, scrollTop]. */
+  const run = async (id: string) => {
+    await scroller.evaluate((s) => {
+      const w = window as unknown as { skFrames: number[][] };
+      w.skFrames = [];
+      document.addEventListener('pointerdown', () => {
+        const t0 = performance.now();
+        const f = () => { w.skFrames.push([performance.now() - t0, s.scrollTop]); if (performance.now() - t0 < 1200) requestAnimationFrame(f); };
+        requestAnimationFrame(f);
+      }, { once: true, capture: true });
+    });
+    await page.locator(`[data-sk-anchor="${id}"]`).first().click();
+    await page.waitForTimeout(1300);
+    const raw = await scroller.evaluate(() => (window as unknown as { skFrames: number[][] }).skFrames);
+    // samples less than 4 ms apart belong to one frame
+    return raw.filter((x, i) => i === raw.length - 1 || raw[i + 1]![0]! - x[0]! >= 4);
+  };
+  const check = (frames: number[][]) => {
+    const from = frames[0]![1]!;
+    const to = frames.at(-1)![1]!;
+    const heading = Math.sign(to - from);
+    const moving = frames.findIndex(([, y]) => Math.abs(y! - from) > 0.5);
+    const arrived = frames.findIndex((_, i) => frames.slice(i).every(([, y]) => Math.abs(y! - to) < 0.5));
+    // the first frame samples before the scroll's own frame callback: moving in the second sample = in the frame of the click
+    expect(moving, JSON.stringify(frames)).toBeLessThanOrEqual(2);
+    expect(Math.abs(frames[moving]![1]! - from)).toBeGreaterThanOrEqual(Math.abs(to - from) * 0.05); // a visible first step
+    expect(frames[arrived]![0]).toBeLessThanOrEqual(500); // done within 500 ms, and nothing changes after
+    for (let i = moving + 1; i <= arrived; i++) {
+      const step = (frames[i]![1]! - frames[i - 1]![1]!) * heading;
+      expect(step, JSON.stringify(frames)).toBeGreaterThan(0); // moves in every frame, never back
+    }
+  };
+  const items = page.locator('[data-sk-section="Items"]');
+  check(await run('Custom::Extra2'));
+  check(await run('Items'));
+  await expect(items.locator('.sk-table')).toHaveCount(1);
+  check(await run('GeneralInformation'));
+  await expect(page.locator('section.sk-dynamic-page__header')).toBeInViewport();
+  check(await run('Custom::Extra3'));
+});
+
+test('content slides under the anchor bar: while the page scrolls to a section, every point of the anchor bar shows the anchor bar or the header, never a table toolbar, header or total row of a sub-table', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 750 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, orderPath('4500000001', { extra: '&extra=3' }));
+  await expect(page.locator('[data-sk-anchor]')).toHaveCount(7);
+  await page.locator('[data-sk-anchor="Items"]').click(); // the header snaps, the Items table loads
+  await expect(page.locator('[data-sk-section="Items"] .sk-table__toolbar')).toBeVisible();
+  await page.waitForTimeout(800);
+  /** Clicks an anchor and probes the anchor bar in every frame for 800 ms: the elements on top that do not belong to it. */
+  const probe = async (id: string) => {
+    await page.evaluate(() => {
+      const w = window as unknown as { skForeign: string[] };
+      w.skForeign = [];
+      document.addEventListener('pointerup', () => {
+        const t0 = performance.now();
+        const f = () => {
+          const nav = document.querySelector('.sk-object-page .sk-dynamic-page__navigation')!.getBoundingClientRect();
+          for (let y = nav.top + 1; y < nav.bottom - 1; y += 6) {
+            for (let x = nav.left + 8; x < nav.right - 8; x += 60) {
+              const hit = document.elementFromPoint(x, y);
+              if (hit && !hit.closest('.sk-dynamic-page__navigation, .sk-dynamic-page__sticky, .sk-dynamic-page__features')) w.skForeign.push(`${Math.round(performance.now() - t0)}ms ${hit.className || hit.tagName}`);
+            }
+          }
+          if (performance.now() - t0 < 800) requestAnimationFrame(f);
+        };
+        requestAnimationFrame(f);
+      }, { once: true, capture: true });
+    });
+    await page.locator(`[data-sk-anchor="${id}"]`).first().click();
+    await page.waitForTimeout(900);
+    return page.evaluate(() => (window as unknown as { skForeign: string[] }).skForeign);
+  };
+  // stuck, the table toolbar sits right under the anchor bar (no gap the rows show through), the column headers under it
+  await page.locator('#demo-main').evaluate((m) => m.scrollBy(0, 300));
+  await expect.poll(() => page.evaluate(() => {
+    const r = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+    const nav = r('.sk-object-page .sk-dynamic-page__navigation');
+    const toolbar = r('[data-sk-section="Items"] .sk-table__toolbar');
+    const th = r('[data-sk-section="Items"] .sk-rtable__table th');
+    return [Math.round(toolbar.top - nav.bottom), Math.round(th.top - toolbar.bottom)];
+  })).toEqual([0, 0]);
+  // down past the Items table (its toolbar and column headers stick, then are pushed out), back up over it, and back to the top
+  expect(await probe('Custom::Extra2')).toEqual([]);
+  expect(await probe('Custom::Timeline')).toEqual([]);
+  expect(await probe('NotesSection')).toEqual([]);
+  expect(await probe('GeneralInformation')).toEqual([]);
 });

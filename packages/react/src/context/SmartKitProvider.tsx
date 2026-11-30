@@ -4,7 +4,7 @@ import {
   type EditStrategy, type EntityUi, type MetaModel, type NavigationAdapter, type PageStateStore, type VariantStore,
 } from '@rhfan2019/smart-kit-core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createText, INTL_LOCALE, type Locale, type TextFn } from '../i18n/text';
 import type { Messages } from '../i18n/messages.en';
 import type { RendererRegistry } from '../field/renderers';
@@ -55,6 +55,42 @@ export interface SmartKitContextValue {
   pageState: PageStateStore;
   namespace: string;
   renderers: RendererRegistry;
+  /** sap.fe's `internal` model of the app (the root view's): here only `/deepestPath`. */
+  internal: InternalModel;
+}
+
+/**
+ * sap.fe's `internal` JSON model of the app, as far as the library uses it: `/deepestPath`, the path of the deepest
+ * object page bound (sap.fe.core.rootView.RootViewBaseController onContextBoundToView). A table row whose path starts
+ * it is the navigated one (FE TableFormatter navigatedRow → sap.m.ListItemBase `navigated`). Paths carry the service.
+ */
+export interface InternalModel {
+  getDeepestPath(): string | undefined;
+  /** RootViewBaseController onContextBoundToView: a page was bound to `path` of `service`. */
+  contextBound(path: string, service: string): void;
+  subscribe(listener: () => void): () => void;
+}
+
+/** `service` + the entity path without a leading slash: the key of `/deepestPath`. */
+export const internalPath = (path: string, service: string) => `${service}:/${path.replace(/^\//, '')}`;
+
+function createInternalModel(): InternalModel {
+  let deepest: string | undefined;
+  const listeners = new Set<() => void>();
+  return {
+    getDeepestPath: () => deepest,
+    contextBound(path, service) {
+      const bound = internalPath(path, service);
+      // "the path for the view isn't a subpath of the previous deepest path --> update" (onContextBoundToView)
+      if (deepest && deepest.indexOf(bound) === 0) return;
+      deepest = bound;
+      for (const l of listeners) l();
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  };
 }
 
 const SmartKitContext = createContext<SmartKitContextValue | null>(null);
@@ -70,6 +106,7 @@ export function SmartKitProvider(p: SmartKitProviderProps) {
   // client and TanStack's default of three retries, a list whose request fails showed "Loading…" for seconds first.
   useMemo(() => client.setQueryDefaults(['smart-kit'], { retry: false }), [client]);
   const [ownState] = useState(() => new MemoryPageStateStore());
+  const [internal] = useState(createInternalModel);
   // relative date filters use the locale's first day of the week, as SAPUI5 does (en-US: Sunday, zh-CN: Monday)
   useMemo(() => setDefaultWeekStart(weekStartOf(undefined, INTL_LOCALE[p.locale])), [p.locale]);
   const value = useMemo<SmartKitContextValue>(
@@ -84,8 +121,9 @@ export function SmartKitProvider(p: SmartKitProviderProps) {
       pageState: p.pageState ?? ownState,
       namespace: p.namespace,
       renderers: p.renderers ?? {},
+      internal,
     }),
-    [p.services, p.defaultService, p.locale, p.messages, p.timeZone, p.navigation, p.pageState, ownState, p.namespace, p.renderers],
+    [p.services, p.defaultService, p.locale, p.messages, p.timeZone, p.navigation, p.pageState, ownState, p.namespace, p.renderers, internal],
   );
   return (
     <QueryClientProvider client={client}>
@@ -102,6 +140,12 @@ export function useSmartKit(): SmartKitContextValue {
 
 export function useText(): TextFn {
   return useSmartKit().t;
+}
+
+/** `/deepestPath` of the internal model (see InternalModel); undefined before an object page was bound. */
+export function useDeepestPath(): string | undefined {
+  const internal = useSmartKit().internal;
+  return useSyncExternalStore(internal.subscribe, internal.getDeepestPath, internal.getDeepestPath);
 }
 
 /** The smart-kit context, or null outside a SmartKitProvider (controls that also work without one, docs/26). */

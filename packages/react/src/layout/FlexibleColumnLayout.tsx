@@ -18,6 +18,7 @@ import { useText } from '../context/SmartKitProvider';
 import type { BackgroundDesign } from '../controls/dialogs/IconTabBar';
 import { ColumnContext, type ColumnPaging, type LayoutType } from '../page/columnContext';
 import { landmarkProps, type $FlexibleColumnLayoutAccessibleLandmarkInfoSettings } from '../page/landmarks';
+import { focusInitially } from '../util/inputModality';
 
 export { LayoutType } from '../page/columnContext';
 
@@ -286,7 +287,10 @@ export function FlexibleColumnLayout(p: $FlexibleColumnLayoutSettings) {
     latest.current.onColumnResize?.({ beginColumn: b !== cb, midColumn: m !== cm, endColumn: e !== ce });
   }, [cb, cm, ce]);
 
-  // autoFocus (sap.m.NavContainer): a column's first page, or another page while the focus was in the column.
+  // autoFocus (sap.m.NavContainer): a column's first page, or another page while the focus was in the column. A page
+  // that sets its own initial focus (data-sk-initial-focus: the list report and the object page, FE onPageReady) is left
+  // to it: the FE root view Fcl.view.xml has autoFocus="false" (later only setProperty, which leaves the NavContainers
+  // without autoFocus).
   const contents = [p.beginColumnPages, p.midColumnPages, p.endColumnPages];
   const ids = contents.map(pageId);
   const shown = [wb, wm, we].map((w, i) => (w > 0 ? ids[i] : undefined));
@@ -305,7 +309,10 @@ export function FlexibleColumnLayout(p: $FlexibleColumnLayoutSettings) {
       const lost = !active || active === document.body || el.contains(active);
       // first page of the column, or a navigation in the column that had the focus
       if (previous[i] !== undefined && !(focusIn.current[i] && lost)) return;
-      el.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+      if (el.querySelector('[data-sk-initial-focus]')) return;
+      const target = el.querySelector<HTMLElement>(FOCUSABLE);
+      // a focus set by the layout, not by the user: no focus ring until keyboard input (data-sk-input, styles.css)
+      if (target) focusInitially(target, { preventScroll: true });
     });
   }, [shownKey]); // eslint-disable-line react-hooks/exhaustive-deps -- reacts to the shown pages only
 
@@ -412,6 +419,7 @@ export function FlexibleColumnLayout(p: $FlexibleColumnLayoutSettings) {
   const labels = [info?.firstColumnLabel || t('layout.firstColumn'), info?.middleColumnLabel || t('layout.midColumn'), info?.lastColumnLabel || t('layout.lastColumn')];
   const seps = separatorsOf(layout, max);
   const sepCount = [1, 2].filter((i) => seps.has(i as 1 | 2) && (i === 1 || we > 0 || hasEnd)).length;
+  const rightmostColumn = [wb, wm, we].reduce<number>((last, w, i) => (w > 0 ? i : last), 0);
   const col = (index: 0 | 1 | 2, w: number, content: ReactNode) => (
     <div
       ref={(el) => { colRefs.current[index] = el; }}
@@ -425,6 +433,7 @@ export function FlexibleColumnLayout(p: $FlexibleColumnLayoutSettings) {
           value={{
             column: index,
             layout,
+            rightmost: index === rightmostColumn,
             // DP Header Title (3): breadcrumbs only in full screen mode with one column.
             showBreadcrumbs: single && (fullScreen || max === 1),
             fullScreen: index === 1

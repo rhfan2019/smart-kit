@@ -12,7 +12,7 @@ import { DynamicPage, DynamicPageHeader, DynamicPageTitle, useDynamicPage, type 
 import { landmarkProps, objectPageLandmarks, PageLandmarkOverride, type $ObjectPageAccessibleLandmarkInfoSettings, type FormattedLandmark } from '../page/landmarks';
 import { applyExtensions, type ExtendEntry } from '../util/extend';
 import { SectionBar } from './AnchorBar';
-import { scrollParent } from './scroll';
+import { PRELOAD_ATTRIBUTE, PROGRAMMATIC_SCROLL, scrollParent } from './scroll';
 import { SECTION_ELEMENT_ID, useSectionScrollSpy } from './useSectionScrollSpy';
 
 /** sap.uxap.Importance */
@@ -231,11 +231,20 @@ function Lazy({ children }: { children: ReactNode }) {
   const [visible, setVisible] = useState(typeof IntersectionObserver === 'undefined');
   useEffect(() => {
     if (visible || !ref.current) return;
-    const near = () => ref.current && ref.current.getBoundingClientRect().top < window.innerHeight + 200;
+    // Near the viewport (200 px), and not while a scroll to a section passes by (sap.uxap LazyLoading waits for the
+    // scrolling to end): the sections passed are not rendered on the way, only those where it stops.
+    const preloaded = () => Boolean(ref.current?.closest(`[${PRELOAD_ATTRIBUTE}]`));
+    const waiting = () => Boolean(ref.current?.closest(`[${PROGRAMMATIC_SCROLL}]`)) && !preloaded();
+    const near = () => {
+      const r = ref.current?.getBoundingClientRect();
+      // below the viewport 200 px ahead; above it only what shows (sap.uxap LazyLoading loads the sub-sections in view):
+      // a section above that loads would push down what is shown
+      return preloaded() || (Boolean(r && r.top < window.innerHeight + 200 && !(r.top < 0 && r.bottom <= 0)) && !waiting());
+    };
     if (near()) { setVisible(true); return; }
     const onScroll = () => { if (near()) setVisible(true); };
     document.addEventListener('scroll', onScroll, { capture: true, passive: true });
-    const obs = new IntersectionObserver(([e]) => { if (e!.isIntersecting) setVisible(true); }, { rootMargin: '200px 0px' });
+    const obs = new IntersectionObserver(([e]) => { if (e!.isIntersecting && near()) setVisible(true); }, { rootMargin: '200px 0px' });
     obs.observe(ref.current);
     return () => { obs.disconnect(); document.removeEventListener('scroll', onScroll, { capture: true }); };
   }, [visible]);

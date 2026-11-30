@@ -13,7 +13,7 @@ import {
   DraftUnsavedChangesError, SideEffectsRuntime, siblingPath, targetEntitySet, type ActionModel, type EditSession, type FieldModel, type FormGroupModel, type HeaderFacetModel, type Message, type Row,
   type SectionModel, type SubSectionModel,
 } from '@rhfan2019/smart-kit-core';
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   actionPaths, fieldErrors, getPath, isActionAvailable,
   typedText, usePageState, useService, useSmartKit, useText,
@@ -35,6 +35,7 @@ import Table, { type $ActionSettings, type $ColumnSettings, type $OverflowGroupS
 import TreeTable from '../v4/fe/macros/TreeTable';
 import { autoTableType, overflowGroupsOf, pairedHierarchy, RenderContent, tableActionsOf, tableColumnsOf, tableSettingsOf, thresholdOf } from './tableManifest';
 import MessageButton from '../v4/fe/macros/MessageButton';
+import BusyIndicator from '../m/BusyIndicator';
 import Field from '../v4/fe/macros/Field';
 import Form from '../v4/fe/macros/Form';
 import useActionRunner, { type ActionResult } from '../kit/useActionRunner';
@@ -59,7 +60,13 @@ export type {
  * FE runtime (registered as kit-extension in tools/ui5-alignment/deviations.op5.json).
  */
 export interface $ObjectPageSettings extends ObjectPageManifestSettings {
-  /** Entity path, e.g. "Orders('1')" (FE: the route's binding context). Ignored in create mode. */
+  /**
+   * Entity path, e.g. "Orders('1')" (FE: the route's binding context). Ignored in create mode. A new path rebinds the
+   * page in place (FE): the old object stays until the new one has arrived, then the page shows it at once, at the top
+   * and with its own state. Pass the new path; do not remount the page with `key={path}` (that shows an empty page
+   * first). While the new object loads it is laid out out of sight under `[data-sk-object-pending]`; the shown page is
+   * `.sk-object-page-switch__shown` (for test selectors).
+   */
   path: string;
   /** Name of the service in `SmartKitProvider` `services`; default: the provider's `defaultService`. */
   service?: string;
@@ -254,8 +261,81 @@ export function tableAggregationsOf(cfg: TableManifestConfiguration | undefined)
 
 // ---------------------------------------------------------------------------------------------- component
 
-/** sap.fe.templates.ObjectPage. */
+/**
+ * An initial focus (FE onPageReady), not the user's: marked with data-sk-auto-focus until it is lost, so that it draws
+ * no focus ring before keyboard input (styles.css; util/inputModality focusInitially, which templates do not import).
+ */
+function focusInitially(el: HTMLElement, options?: FocusOptions): void {
+  el.dataset.skAutoFocus = '';
+  el.addEventListener('blur', () => { delete el.dataset.skAutoFocus; }, { once: true });
+  el.focus(options);
+}
+
+/** UI5 sap.ui.core.Control busyIndicatorDelay: a rebind that takes longer shows the busy indicator over the old object. */
+const REBIND_BUSY_DELAY = 1000;
+/** A rebind waits at most this long for the sub-tables of the new object, then shows what it has. */
+const REBIND_MAX_WAIT = 3000;
+
+/**
+ * sap.fe.templates.ObjectPage. A new `path` rebinds the page in place (FE ObjectPage: the view keeps its content and
+ * gets a new binding context): the old object stays on the screen until the new one has arrived, with its header,
+ * its forms and its first sub-tables, and is then replaced at once. Its state (mode, draft, messages, section,
+ * header, scroll position, the sub-tables' selection and paging) belongs to the object: the new one starts afresh.
+ * A rebind that takes longer than a second shows a busy indicator over the old object. Do not pass `key={path}`.
+ */
 export function ObjectPage(p: $ObjectPageSettings) {
+  const id = p.create ? `create:${p.create.entitySet ?? p.entitySet ?? p.contextPath ?? ''}` : p.path;
+  const [state, setState] = useState<{ shown: string; pending?: string }>({ shown: id });
+  // The new path is mounted out of sight (pending) next to the shown one; create mode switches at once.
+  if (id !== state.shown && id !== state.pending) setState(p.create || state.shown.startsWith('create:') ? { shown: id } : { shown: state.shown, pending: id });
+  else if (id === state.shown && state.pending) setState({ shown: id });
+  const { shown, pending } = state;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!pending) return;
+    const h = setTimeout(() => setSlow(true), REBIND_BUSY_DELAY);
+    return () => clearTimeout(h);
+  }, [pending]);
+  const ready = useCallback((path: string) => setState((s) => (s.pending === path ? { shown: path } : s)), []);
+  // The new object starts at the top of the page (in the same frame as the swap, no flash of the old position).
+  const switchRef = useRef<HTMLDivElement>(null);
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    if (first.current) { first.current = false; return; }
+    for (let el = switchRef.current?.parentElement ?? null; el; el = el.parentElement) {
+      if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) { el.scrollTop = 0; return; }
+    }
+    window.scrollTo({ top: 0 });
+  }, [shown]);
+  // laid out where the shown page is: what loads lazily is decided as it will be once shown
+  const box = pending ? switchRef.current?.getBoundingClientRect() : undefined;
+  const place = box ? { width: box.width, left: box.left, top: Math.max(0, box.top) } : undefined;
+  return (
+    <div ref={switchRef} className="sk-object-page-switch" data-sk-object-switching={pending ? '' : undefined}>
+      {[shown, ...(pending ? [pending] : [])].map((path) => (
+        <div
+          key={path}
+          className={path === pending ? 'sk-object-page-switch__pending' : 'sk-object-page-switch__shown'}
+          data-sk-object-pending={path === pending ? '' : undefined}
+          inert={path === pending || undefined}
+          aria-hidden={path === pending || undefined}
+          style={path === pending ? place : undefined}
+        >
+          <ObjectPageInstance
+            {...p}
+            path={p.create ? p.path : path}
+            ref={path === pending ? undefined : p.ref}
+            pendingReady={path === pending ? () => ready(path) : undefined}
+          />
+        </div>
+      ))}
+      {pending && slow ? <BusyIndicator className="sk-object-page-switch__busy" data-sk-object-busy /> : null}
+    </div>
+  );
+}
+
+function ObjectPageInstance(p: $ObjectPageSettings & { pendingReady?: () => void }) {
   const [navigate, setNavigate] = useState<((m: Message) => void) | undefined>(undefined);
   const register = useCallback((fn: (m: Message) => void) => setNavigate(() => fn), []);
   return (
@@ -344,11 +424,11 @@ function ToolbarSlot({ children }: { children: ReactNode; layoutData?: OverflowT
   return <>{children}</>;
 }
 
-function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Message) => void): void }) {
+function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Message) => void): void; pendingReady?: () => void }) {
   const t = useText();
   const service = useService(p.service);
   const model = service.model;
-  const { navigation } = useSmartKit();
+  const { navigation, internal } = useSmartKit();
   const column = useColumn();
   const messages = useMessages()!;
   const queryClient = useQueryClient();
@@ -384,6 +464,9 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
   const [shown, setShown] = useState<'active' | undefined>(undefined);
   // The draft instance is read while editing a draft (ADR-018).
   const readPath = session?.draft && session.path ? session.path : creating ? '' : shown === 'active' ? activePath : p.path;
+  // RootViewBaseController onContextBoundToView: the page is bound, `/deepestPath` of the internal model follows it
+  // (the rows of the tables leading to it are the navigated ones, FE TableFormatter navigatedRow).
+  useEffect(() => { if (readPath) internal.contextBound(readPath, service.name); }, [readPath, internal, service.name]);
   const caps0 = useMemo(() => capabilitiesFor(model, entitySet), [model, entitySet]);
   const extra = useMemo(() => {
     const actions = model.ui[typeName]!.objectActions;
@@ -633,6 +716,51 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
     }));
     return () => cancelAnimationFrame(h);
   }, [editing, Boolean(obj.data) || creating]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Initial focus in display mode (FE ObjectPageController.onPageReady with forceFocus, getFirstClickableElement): the
+  // first emphasized footer action, else the first visible and enabled header action (Share included). FE forces it
+  // on start (nothing has the focus yet) and not on a navigation from the list (the row keeps it); in a
+  // FlexibleColumnLayout only the page of the last column shown sets it (the root's data-sk-initial-focus: the layout
+  // leaves it to the page).
+  const latestColumn = useRef(column);
+  latestColumn.current = column;
+  const pending = Boolean(p.pendingReady);
+  useEffect(() => {
+    if (editing || !obj.data || pending) return;
+    let h = requestAnimationFrame(() => { h = requestAnimationFrame(() => {
+      const root = rootRef.current;
+      const active = document.activeElement;
+      if (!root || (active && active !== document.body && active !== document.documentElement)) return;
+      if (latestColumn.current?.rightmost === false) return;
+      const usable = (b: HTMLElement) => !(b as HTMLButtonElement).disabled && b.offsetParent !== null;
+      const footer = [...root.querySelectorAll<HTMLElement>('[data-sk-footer] .sk-object-footer__toolbar button[data-variant="filled"]')].find(usable);
+      const header = [...root.querySelectorAll<HTMLElement>('.sk-dynamic-page__title [data-sk-global-actions] button')].find(usable);
+      const target = footer ?? header;
+      if (target) focusInitially(target, { preventScroll: true });
+    }); });
+    return () => cancelAnimationFrame(h);
+  }, [editing, Boolean(obj.data), pending]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Rebind (pending, see ObjectPage): ready when the object (or its error) is there and nothing in view is still
+  // loading (sub-tables, header facets); sections further down load lazily as before.
+  const pendingReady = useRef(p.pendingReady);
+  pendingReady.current = p.pendingReady;
+  const loaded = Boolean(obj.data || obj.error);
+  useEffect(() => {
+    if (!pending || !loaded) return;
+    const started = Date.now();
+    let quiet = 0;
+    let h = 0;
+    const check = () => {
+      const root = rootRef.current;
+      // a lazy section near the viewport (ObjectPageLayout Lazy: 200 px) is about to load: it counts as loading
+      const busy = root ? [...root.querySelectorAll('[aria-busy="true"]')].some((e) => !e.closest('.sk-lazy') || e.getBoundingClientRect().top < window.innerHeight + 200) : false;
+      quiet = busy ? 0 : quiet + 1;
+      if (quiet >= 2 || Date.now() - started > REBIND_MAX_WAIT) pendingReady.current?.();
+      else h = requestAnimationFrame(check);
+    };
+    h = requestAnimationFrame(check);
+    return () => cancelAnimationFrame(h);
+  }, [pending, loaded]);
 
   // Pressing a message focuses its field (OP In Edit Mode: message popover).
   const sectionOfField = (path: string) => {
@@ -1013,10 +1141,10 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
   const restored = useRef(false);
   useEffect(() => {
     const id = initialSection.current;
-    if (restored.current || !data || !id || useIconTabBar || id === sections[0]?.id) return;
+    if (restored.current || !data || !id || useIconTabBar || id === sections[0]?.id || pending) return;
     restored.current = true;
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-sk-anchor="${CSS.escape(id)}"]`)?.click());
-  }, [data, useIconTabBar, sections]);
+    requestAnimationFrame(() => rootRef.current?.querySelector<HTMLElement>(`[data-sk-anchor="${CSS.escape(id)}"]`)?.click());
+  }, [data, useIconTabBar, sections, pending]);
 
   const crumbs = resolved ? resolved.levels.slice(0, -1) : [];
   const breadcrumbs = crumbs.length ? (
@@ -1164,7 +1292,7 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
   return (
     // direct save: the sub-tables keep their writes until Save (D55, FE sticky session)
     <PendingChangesProvider parent={readPath} changes={editing && session && !session.draft ? session.pending : undefined} sideEffects={editing ? sideEffects : undefined}>
-    <div ref={rootRef} className="sk-object-page-root" data-mode={mode} data-sk-section-layout={useIconTabBar ? 'Tabs' : 'Page'}>
+    <div ref={rootRef} className="sk-object-page-root" data-sk-initial-focus="" data-mode={mode} data-sk-section-layout={useIconTabBar ? 'Tabs' : 'Page'}>
       <ObjectPageLayout
         className={p.className}
         scope={typeName.replace(/\W/g, '_')}

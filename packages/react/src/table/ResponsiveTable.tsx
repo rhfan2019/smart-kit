@@ -20,6 +20,7 @@ import { getPath } from '../field/values';
 import type { TitleLevel } from '../controls/types';
 import { TreeCell } from './tree';
 import { trackInputModality } from '../util/inputModality';
+import { growingWaits } from '../object/scroll';
 
 /** sap.m.ListMode (the deprecated SingleSelect is left out). */
 export type ListMode = 'None' | 'SingleSelectLeft' | 'SingleSelectMaster' | 'MultiSelect' | 'Delete';
@@ -240,6 +241,11 @@ export interface $TableSettings {
   showNoData?: boolean;
   /** Shows the busy indicator (rows are loading). */
   busy?: boolean;
+  /**
+   * Only the next page is loading (smart-kit internal): the growing trigger shows it; without it `busy` does. A rebind
+   * (busy, not growing) keeps the rows and shows the indicator over them, by the caller (sap.m.ListBase setBusy).
+   */
+  growingBusy?: boolean;
   /** @defaultValue true */
   enableBusyIndicator?: boolean;
   /** Shows the items in pages: a "More" button or scrolling loads the next one. @defaultValue false */
@@ -296,6 +302,8 @@ export interface $TableSettings {
   changedKeys?: Set<string>;
   /** Highlight of a row (sap.m.ListItemBase highlight: "error", "warning", "success", "information"; smart-kit internal). */
   rowHighlight?(row: Row): string | undefined;
+  /** Whether a row is the navigated one (sap.m.ListItemBase `navigated`; smart-kit internal). */
+  rowNavigated?(row: Row): boolean;
   /** Content after the first cell (e.g. draft markers). */
   rowMarker?(row: Row): ReactNode;
   onSelectionChange?(e: Table$SelectionChangeEvent): void;
@@ -519,7 +527,7 @@ export function Table(p: $TableSettings) {
   useEffect(() => {
     const el = sentinelRef.current;
     if (!el || !scrollToLoad || typeof IntersectionObserver === 'undefined') return;
-    const obs = new IntersectionObserver(([e]) => { if (e!.isIntersecting) growRef.current(); }, { rootMargin: upwards ? '200px 0px 0px 0px' : '0px 0px 200px 0px' });
+    const obs = new IntersectionObserver(([e]) => { if (e!.isIntersecting && (upwards || !growingWaits(el))) growRef.current(); }, { rootMargin: upwards ? '200px 0px 0px 0px' : '0px 0px 200px 0px' });
     obs.observe(el);
     return () => obs.disconnect();
   }, [scrollToLoad, upwards]);
@@ -527,7 +535,7 @@ export function Table(p: $TableSettings) {
     // Rows may not fill the viewport yet: keep loading while the sentinel is visible.
     const el = sentinelRef.current;
     if (!el || !scrollToLoad || upwards || !canGrow || p.busy) return;
-    if (el.getBoundingClientRect().top < window.innerHeight + 200) growRef.current();
+    if (el.getBoundingClientRect().top < window.innerHeight + 200 && !growingWaits(el)) growRef.current();
   });
 
   // Mode animation (sap.m.ListItemBaseRenderer decorateMode): once the mode changed, the selection controls animate in.
@@ -757,7 +765,8 @@ export function Table(p: $TableSettings) {
   let lastGroup: string | undefined;
   // the group column may be invisible (a grouping sorter does not depend on the column being shown)
   const groupCol = p.groupBy ? p.columns.find((c) => c.id === p.groupBy) : undefined;
-  const showBusy = p.busy && p.enableBusyIndicator !== false;
+  const growingBusy = p.growingBusy ?? p.busy;
+  const showBusy = growingBusy && p.enableBusyIndicator !== false;
   const layout = p.fixedLayout === false ? 'auto' : 'fixed';
   const background = p.backgroundDesign === 'Solid' ? 'var(--sk-color-surface)' : p.backgroundDesign === 'Transparent' ? 'transparent' : undefined;
   const separators = p.showSeparators ?? 'All';
@@ -771,7 +780,7 @@ export function Table(p: $TableSettings) {
     ? { display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(calc(var(--sk-size-popin-label) * ${p.popinLayout === 'GridLarge' ? 4 : 2}), 1fr))` }
     : undefined;
   const growingTrigger = p.growing && canGrow && !p.growingScrollToLoad ? (
-    <Button variant="subtle" fullWidth className="sk-table__more" loading={p.busy} onClick={() => grow()} data-sk-more>
+    <Button variant="subtle" fullWidth className="sk-table__more" loading={growingBusy} onClick={() => grow()} data-sk-more>
       {p.growingTriggerText ?? (total !== undefined ? t('table.moreCount', { loaded: rows.length, count: total }) : t('table.more'))}
     </Button>
   ) : null;
@@ -884,6 +893,9 @@ export function Table(p: $TableSettings) {
                 aria-expanded={node && node.drillState !== 'leaf' ? node.drillState === 'expanded' : undefined}
                 data-changed={p.changedKeys?.has(k) || undefined}
                 data-sk-highlight={p.rowHighlight?.(row)}
+                // sap.m.ListItemBase navigated: aria-current and the navigated bar at the end of the row (sapMLIBNavigated)
+                aria-current={p.rowNavigated?.(row) || undefined}
+                data-sk-navigated={p.rowNavigated?.(row) || undefined}
                 data-sk-unread={unread || undefined}
                 className={['sk-rtable__row', clickable ? 'sk-rtable__row--nav' : '', unread ? 'sk-rtable__row--unread' : '', p.rowHighlight?.(row) ? `sk-table__row--${p.rowHighlight(row)}` : ''].join(' ')}
                 onContextMenu={p.contextMenu ? (e) => openContextMenu(row, e) : undefined}

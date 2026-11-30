@@ -1,7 +1,13 @@
 /** Current section while scrolling, and scrolling to a section (OP-08). */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDynamicPage } from '../page/DynamicPage';
-import { scrollElementTo, scrollParent, viewportTopOf } from './scroll';
+import { animateScroll, PRELOAD_ATTRIBUTE, scrollParent, viewportTopOf } from './scroll';
+
+/**
+ * Longest scroll to a section; shorter distances take less (scroll.ts animateScroll). sap.uxap.ObjectPageLayout takes
+ * 600 ms (_iScrollToSectionDuration) with an ease-in-out; smart-kit starts at once and eases out (D68).
+ */
+const SCROLL_TO_SECTION_MAX_DURATION = 450;
 
 export const SECTION_ELEMENT_ID = (scope: string, id: string) => `sk-section-${scope}-${id.replace(/[^\w-]/g, '_')}`;
 
@@ -50,76 +56,40 @@ export function useSectionScrollSpy(scope: string, ids: string[], enabled = true
       const go = () => {
         const el = document.getElementById(SECTION_ELEMENT_ID(scope, id));
         if (!el) return;
-        lock.current = Date.now() + 1300;
+        lock.current = Number.POSITIVE_INFINITY;
         clicked.current = null;
         setActive(id.split('::sub::')[0]);
         const container = scrollParent(el);
         const position = () => (container instanceof Window ? window.scrollY : container.scrollTop);
-        const offset = () => pageRef.current?.stickyHeight() ?? 0;
-        if (id === ids[0]) {
-          // The first section starts the page: back to the top, where the header expands again.
-          const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-          container.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
-          el.focus({ preventScroll: true });
-          const started = Date.now();
-          const wait = setInterval(() => {
-            if (position() <= 0 || Date.now() - started > 1500) {
-              clearInterval(wait);
-              if (position() > 0) container.scrollTo({ top: 0 });
-              lock.current = 0;
-              clicked.current = null;
-              recompute.current();
-            }
-          }, 100);
-          return;
-        }
-        // +1: the page has to scroll down to reach the section (measured before scrolling)
-        let heading = Math.sign(el.getBoundingClientRect().top - viewportTopOf(container) - offset());
-        scrollElementTo(el, offset());
-        el.focus({ preventScroll: true });
-        // A smooth scroll is cancelled by layout changes (the header snaps while scrolling) and the sticky
-        // area changes height: until the section is in place, re-issue the scroll whenever it has stopped
-        // short. Stop as soon as the user scrolls, clicks or types.
-        let userMoved = false;
-        const stopOnUser = () => { userMoved = true; };
-        const events = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
-        for (const ev of events) container.addEventListener(ev, stopOnUser, { passive: true, once: true });
-        let last = position();
-        const distance = () => {
-          const target = document.getElementById(SECTION_ELEMENT_ID(scope, id));
-          return target ? target.getBoundingClientRect().top - viewportTopOf(container) - offset() : 0;
+        const max = () => (container instanceof Window ? document.documentElement.scrollHeight - window.innerHeight : container.scrollHeight - container.clientHeight);
+        // The first section starts the page: back to the top, where the header expands again. Any other section: its
+        // top under the sticky area. Measured again in every frame: the header snaps and content loads on the way.
+        const target = () => {
+          if (id === ids[0]) return 0;
+          const section = document.getElementById(SECTION_ELEMENT_ID(scope, id));
+          const top = section ? section.getBoundingClientRect().top - viewportTopOf(container) + position() - (pageRef.current?.stickyHeight() ?? 0) : position();
+          return Math.max(0, Math.min(max(), top));
         };
-        let checks = 0;
-        const timer = setInterval(() => {
-          const target = document.getElementById(SECTION_ELEMENT_ID(scope, id));
-          const now = position();
-          const delta = distance();
-          const max = container instanceof Window ? document.documentElement.scrollHeight - window.innerHeight : container.scrollHeight - container.clientHeight;
-          // The scroll position moves against the direction of the section: someone else scrolls (keyboard,
-          // scrollbar, script). Layout changes (sections loading, the header snapping) move the section, or
-          // clamp the position at the end of the page; neither counts.
-          const clamped = now >= max - 1;
-          const foreign = heading !== 0 && !clamped && Math.sign(now - last) === -heading && Math.abs(now - last) > 2;
-          const done = userMoved || foreign || !target || ++checks > 12;
-          const settled = now === last;
-          last = now;
-          if (!done && settled) {
-            const reachable = !(delta > 0 && now >= max - 1) && !(delta < 0 && now <= 0);
-            if (Math.abs(delta) > 2 && reachable) {
-              heading = Math.sign(delta);
-              scrollElementTo(target!, offset(), 'auto');
-              last = position();
-            } else checks = 99;
-          }
-          if (done || checks >= 99) {
-            clearInterval(timer);
-            for (const ev of events) container.removeEventListener(ev, stopOnUser);
-            lock.current = 0;
-            // Keep the chosen section highlighted, also when it cannot reach the top (end of the page).
-            if (!userMoved && !foreign) clicked.current = { id: id.split('::sub::')[0]!, position: position() };
-            recompute.current();
-          }
-        }, 100);
+        el.focus({ preventScroll: true });
+        const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        // sap.uxap _preloadSectionsOnBeforeScroll: the target loads during the scroll, so it has its content when the
+        // scroll ends; the sections passed on the way do not load (lazy content waits for the end of the scroll). Unlike
+        // UI5 (the target and the next two, 50 ms later on a desktop) only the target, at once: rendering the next ones
+        // (a large table) delayed the first frame of the scroll (D68); they load when the scroll ends, below the target.
+        const section = el.closest<HTMLElement>('[data-sk-section]') ?? el;
+        const preload = [section];
+        for (const s of preload) s.setAttribute(PRELOAD_ATTRIBUTE, '');
+        section.dispatchEvent(new Event('scroll'));
+        const scroll = () => animateScroll(container, target, reduced ? 0 : SCROLL_TO_SECTION_MAX_DURATION, (stopped) => {
+          for (const s of preload) s.removeAttribute(PRELOAD_ATTRIBUTE);
+          lock.current = 0;
+          // Keep the chosen section highlighted, also when it cannot reach the top (end of the page).
+          if (!stopped) clicked.current = { id: id.split('::sub::')[0]!, position: position() };
+          recompute.current();
+        });
+        // Unlike sap.uxap scrollToSection the header does not snap in advance (a jump to the snap position, then the
+        // animation): the header snaps on the way, and the target, read in every frame, follows (D68).
+        scroll();
       };
       if (pageRef.current) pageRef.current.collapseThen(go);
       else go();

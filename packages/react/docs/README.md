@@ -103,8 +103,8 @@ function useNavigation(): NavigationAdapter {
 function ObjectRoute() {
   const [params] = useSearchParams();
   const path = params.get('path') ?? '';
-  // key: a new page instance per object, so state does not leak between objects
-  return <ObjectPage key={path} path={path} />;
+  // a new path rebinds the page in place (no key={path}): the old object stays until the new one is there
+  return <ObjectPage path={path} />;
 }
 
 function App() {
