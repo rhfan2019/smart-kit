@@ -20,11 +20,19 @@ export function scrollTopOf(target: HTMLElement | Window): number {
  */
 export function growingWaits(el: Element): boolean {
   if (el.closest('[data-sk-programmatic-scroll]')) return true;
+  return el.getBoundingClientRect().bottom <= stickyBottomOf(el);
+}
+
+/**
+ * Bottom (viewport y) of what covers the top of the page `el` is on: its sticky title area and anchor bar; at least the
+ * top of the window. Content whose bottom is above it is not shown.
+ */
+export function stickyBottomOf(el: Element): number {
+  let bottom = 0;
   const page = el.closest('.sk-dynamic-page');
-  if (!page) return false;
-  let bottom = Number.NEGATIVE_INFINITY;
+  if (!page) return bottom;
   for (const s of page.querySelectorAll(':scope > .sk-dynamic-page__sticky, :scope > .sk-dynamic-page__navigation')) bottom = Math.max(bottom, s.getBoundingClientRect().bottom);
-  return el.getBoundingClientRect().bottom <= bottom;
+  return bottom;
 }
 
 export function viewportTopOf(target: HTMLElement | Window): number {

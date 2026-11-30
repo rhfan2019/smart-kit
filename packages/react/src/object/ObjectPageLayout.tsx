@@ -12,7 +12,7 @@ import { DynamicPage, DynamicPageHeader, DynamicPageTitle, useDynamicPage, type 
 import { landmarkProps, objectPageLandmarks, PageLandmarkOverride, type $ObjectPageAccessibleLandmarkInfoSettings, type FormattedLandmark } from '../page/landmarks';
 import { applyExtensions, type ExtendEntry } from '../util/extend';
 import { SectionBar } from './AnchorBar';
-import { PRELOAD_ATTRIBUTE, PROGRAMMATIC_SCROLL, scrollParent } from './scroll';
+import { PRELOAD_ATTRIBUTE, PROGRAMMATIC_SCROLL, scrollParent, stickyBottomOf } from './scroll';
 import { SECTION_ELEMENT_ID, useSectionScrollSpy } from './useSectionScrollSpy';
 
 /** sap.uxap.Importance */
@@ -238,8 +238,9 @@ function Lazy({ children }: { children: ReactNode }) {
     const near = () => {
       const r = ref.current?.getBoundingClientRect();
       // below the viewport 200 px ahead; above it only what shows (sap.uxap LazyLoading loads the sub-sections in view):
-      // a section above that loads would push down what is shown
-      return preloaded() || (Boolean(r && r.top < window.innerHeight + 200 && !(r.top < 0 && r.bottom <= 0)) && !waiting());
+      // a section above that loads would push down what is shown. Behind the sticky title and anchor bar it does not
+      // show either (D72: with closer sections a passed section ended there and loaded after the scroll).
+      return preloaded() || (Boolean(r && r.top < window.innerHeight + 200 && !((r.top < 0 && r.bottom <= 0) || (r.height > 0 && r.bottom <= stickyBottomOf(ref.current!)))) && !waiting());
     };
     if (near()) { setVisible(true); return; }
     const onScroll = () => { if (near()) setVisible(true); };

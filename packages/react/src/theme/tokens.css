@@ -500,7 +500,9 @@
   --sk-row-height: var(--sk-size-row-comfortable);
   --sk-header-row-height: var(--sk-size-header-row-comfortable);
   --sk-space-page-x: var(--sk-space-6);
-  --sk-space-section: var(--sk-space-7);
+  /* object page: above the first section and between sections, one value (D72; sap_horizon has 1rem above the first
+     and 1.5rem between, .sapUxAPObjectPageSection padding-top; tightened on request), the same in compact */
+  --sk-space-section: var(--sk-space-4);
   --sk-space-field: var(--sk-space-5);
   --sk-space-gap: var(--sk-space-3);
   --sk-space-inset: var(--sk-space-5);
@@ -514,7 +516,7 @@
   --sk-row-height: var(--sk-size-row-compact);
   --sk-header-row-height: var(--sk-size-header-row-compact);
   --sk-space-page-x: var(--sk-space-5);
-  --sk-space-section: var(--sk-space-6);
+  --sk-space-section: var(--sk-space-4);
   --sk-space-field: var(--sk-space-4);
   --sk-space-gap: var(--sk-space-2);
   --sk-space-inset: var(--sk-space-4);
@@ -546,7 +548,12 @@
 [data-sk-density],
 [data-theme],
 [data-density] {
-  --sk-table-header-bg: var(--sk-color-surface-2);
+  /* table column headers as sap_horizon sap.m.Table / sap.ui.table (D72): .sapMTableTH background sapList_HeaderBackground
+     (#fff), border-bottom sapList_BorderColor; the header text (.sapMColumnHeader .sapMText / .sapMLabel) in
+     sapFontSemiboldDuplexFamily, colour sapList_HeaderTextColor (#131e29, the text colour) */
+  --sk-table-header-bg: var(--sk-color-surface);
+  --sk-table-header-text: var(--sk-color-text);
+  --sk-table-header-weight: var(--sk-font-weight-bold);
   --sk-table-row-selected-bg: var(--sk-color-accent-wash);
   --sk-table-row-hover-bg: var(--sk-color-hover);
   --sk-anchor-active-color: var(--sk-color-accent);

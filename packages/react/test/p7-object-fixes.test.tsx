@@ -218,4 +218,26 @@ describe('a section is one card (Horizon sap.uxap.ObjectPageSection)', () => {
     expect(decl('.sk-subsection + .sk-subsection')).toContain('border-top: var(--sk-size-border) solid var(--sk-color-border);');
     expect(decl('.sk-section__body .sk-table')).toContain('border: 0;');
   });
+  it('D72 above the first section and between sections one value, 12px in both densities, from a token; the section adds no margin or padding', () => {
+    const tokens = readFileSync(join(import.meta.dirname, '../src/theme/tokens.css'), 'utf8');
+    expect(decl('.sk-object-page__sections')).toContain('gap: var(--sk-space-section);');
+    expect(decl('.sk-object-page > .sk-dynamic-page__content')).toContain('padding-top: var(--sk-space-section);');
+    expect(tokens).toMatch(/--sk-space-4: 12px;/);
+    expect([...tokens.matchAll(/--sk-space-section: ([^;]+);/g)].map((m) => m[1])).toEqual(['var(--sk-space-4)', 'var(--sk-space-4)']);
+    expect(decl('.sk-section')).not.toMatch(/(^|[ ;])(margin|padding)(-top|-bottom)?:/);
+  });
+
+  it('D72 table column headers as sap_horizon: surface background, the text colour, semibold; the grid the same', () => {
+    const tokens = readFileSync(join(import.meta.dirname, '../src/theme/tokens.css'), 'utf8');
+    const grid = readFileSync(join(import.meta.dirname, '../src/theme/agGrid.ts'), 'utf8');
+    expect(tokens).toContain('--sk-table-header-bg: var(--sk-color-surface);');
+    expect(tokens).toContain('--sk-table-header-text: var(--sk-color-text);');
+    expect(tokens).toContain('--sk-table-header-weight: var(--sk-font-weight-bold);');
+    const th = decl('.sk-rtable__table th');
+    expect(th).toContain('font-weight: var(--sk-table-header-weight);');
+    expect(th).toContain('color: var(--sk-table-header-text);');
+    expect(th).toContain('border-bottom: var(--sk-size-border) solid var(--sk-color-border);');
+    expect(grid).toContain("headerTextColor: 'var(--sk-table-header-text)'");
+    expect(grid).toContain("headerFontWeight: 'var(--sk-table-header-weight)'");
+  });
 });

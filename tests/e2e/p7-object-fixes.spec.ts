@@ -156,6 +156,29 @@ test('a section is one white card: its title and all its sub-sections are inside
   expect((await look(subs.nth(1))).border).toBe('1px'); // a line between sub-sections
 });
 
+test('D72 the section cards are 12px apart and the first is 12px under the anchor bar, in both densities', async ({ page }) => {
+  for (const density of ['comfortable', 'compact'] as const) {
+    await open(page, orderPath('4500000001'), { density });
+    const sections = page.locator('.sk-object-page__sections > .sk-section');
+    await expect(sections.nth(2)).toBeAttached();
+    const boxes = await sections.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }));
+    const gaps = boxes.slice(1).map((b, i) => Math.round(b.top - boxes[i]!.bottom));
+    expect(gaps.every((g) => g === 12), `${density}: ${gaps.join(', ')}`).toBe(true);
+    const nav = await page.locator('.sk-dynamic-page__navigation').evaluate((e) => e.getBoundingClientRect().bottom);
+    expect(Math.round(boxes[0]!.top - nav)).toBe(12);
+  }
+});
+
+test('D72 a table header stands apart from its rows: semibold against regular (sap_horizon .sapMColumnHeader 72 SemiboldDuplex)', async ({ page }) => {
+  await open(page, '/po?table=responsive');
+  const th = page.locator('.sk-rtable__table th[data-col]').first();
+  const td = page.locator('tr[data-sk-row] td[data-col]').nth(1);
+  await expect(td).toBeVisible();
+  const weight = (l: Locator) => l.evaluate((e) => Number(getComputedStyle(e).fontWeight));
+  expect(await weight(th)).toBeGreaterThanOrEqual(600);
+  expect(await weight(td)).toBeLessThan(500);
+});
+
 test('a table in a section is part of the card: no border of its own, its title bar at the top of the card', async ({ page }) => {
   await open(page, `/purchasing/object?path=${encodeURIComponent("PurchaseOrders('4500000001')/_Item(PurchaseOrder='4500000001',PurchaseOrderItem=10)")}`);
   const history = page.locator('[data-sk-section="History"]'); // only a table: the table title is the section title

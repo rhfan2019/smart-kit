@@ -62,6 +62,8 @@
 .sk-dynamic-page__heading-block { flex: 1 1 auto; min-width: 0; }
 .sk-dynamic-page__heading { margin: 0; font-size: var(--sk-text-page-title); font-weight: var(--sk-font-weight-bold); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; }
 .sk-object-page .sk-dynamic-page__heading { font-size: var(--sk-text-object-title); }
+/* the first section is as far under the anchor bar as the sections are apart (D72) */
+.sk-object-page > .sk-dynamic-page__content { padding-top: var(--sk-space-section); }
 .sk-dynamic-page__subheading { color: var(--sk-color-text-muted); font-size: var(--sk-text-small); margin-top: var(--sk-space-1); }
 .sk-dynamic-page__summary { color: var(--sk-color-text-muted); font-size: var(--sk-text-small); margin-top: var(--sk-space-1); }
 .sk-dynamic-page__actions { flex: none; }
@@ -418,7 +420,7 @@
 .sk-table--responsive .sk-table__toolbar { top: calc(var(--sk-sticky-offset) + var(--sk-tabs-height)); z-index: 2; }
 .sk-rtable { position: relative; }
 .sk-rtable__table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--sk-text-body); }
-.sk-rtable__table th { position: sticky; top: calc(var(--sk-sticky-offset) + var(--sk-tabs-height) + var(--sk-table-toolbar-height)); z-index: 1; background: var(--sk-table-header-bg); text-align: left; font-weight: var(--sk-font-weight-medium); color: var(--sk-color-text-muted); padding: var(--sk-space-2) var(--sk-space-3); border-bottom: var(--sk-size-border) solid var(--sk-color-border); white-space: nowrap; }
+.sk-rtable__table th { position: sticky; top: calc(var(--sk-sticky-offset) + var(--sk-tabs-height) + var(--sk-table-toolbar-height)); z-index: 1; background: var(--sk-table-header-bg); text-align: left; font-weight: var(--sk-table-header-weight); color: var(--sk-table-header-text); padding: var(--sk-space-2) var(--sk-space-3); border-bottom: var(--sk-size-border) solid var(--sk-color-border); white-space: nowrap; }
 .sk-rtable__table td { padding: var(--sk-space-2) var(--sk-space-3); border-bottom: var(--sk-size-border) solid var(--sk-color-border); vertical-align: top; }
 /* the row height of the density (sap.m.ColumnListItem: at least 3rem cozy, 2rem compact; cells in the middle); a table
    cell's height is its minimum. Pop-in rows keep their own height. */

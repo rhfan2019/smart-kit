@@ -1280,3 +1280,42 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 4. SmartKitProvider 加一个 FE 式的 internal model，只有 `/deepestPath`（`internal.contextBound(path, service)`，规则同 `onContextBoundToView`，路径带服务名）。对象页在绑定路径变化时自己上报；表格用 `useDeepestPath()`，行路径是它的前缀时标为 navigated：响应式表 `aria-current="true"`、`data-sk-navigated`，最后一格右侧 0.1875rem 的竖条；网格表行加 `sk-table__row--navigated`，最后一列的格子画同样的竖条，deepestPath 变化时重绘行。不另加宿主接口：列表和对象页在同一个 SmartKitProvider 下即可。和 FE 一样，关掉对象页后标记仍留在最后打开的行上；关掉第三列后，对象页子表里那一行仍标着。
 
 **测试**：E2E（p7-list-fixes）D70 两条：视图切回已打开的页签时逐帧都有行、同一个表格节点、无忙碌层、计数一直在；改条件重新绑定时逐帧都有旧行、忙碌层在 1s 之后才出现；隐藏期间条件变了的视图再打开时保留旧行直到新数据；FCL 打开对象后对应行标为 navigated、换对象后标记移动、打开子对象后对象页子表的行标为 navigated、竖条只在最后一列。三处修复（保留挂载、保留旧行、上报 deepestPath）分别撤掉，测试都会失败。单测：deepestPath 的更新规则。测试辅助函数 `table()` 和单测的 `rowIds` 只看显示中的表。体积预算：Table / TreeTable 104 → 105，ListReport 144 → 145。
+
+## D71 对象页分区之间 1.5rem：照 sap_horizon 的 ObjectPageSection（2026-11-30）
+
+**起因**：06 的“大模型”对象页，连接、最近一次测试、管理信息三张白卡片之间空得太宽（目测 50～60px）。
+
+**UI5 依据**（SAPUI5 1.154.0，`sap/uxap/themes/sap_horizon/library.css`）：
+- `.sapUxAPObjectPageSection{margin-left:0;margin-bottom:0}`
+- `.sapUxAPObjectPageSection:not(.sapUxAPObjectPageSectionFirstVisible){padding-top:1.5rem}`：分区之间 1.5rem。
+- `.sapUxAPObjectPageSection.sapUxAPObjectPageSectionFirstVisible{padding-top:1rem}`：第一个分区上方 1rem。
+- `.sapUxAPObjectPageSubSection:not(.sapUxAPObjectPageSubSectionPromoted){padding-top:1rem}`：同一分区里的子分区之间 1rem；分区里的第一个子分区 `padding-top:0`（`...SectionContainer>.sapUiRespGrid>div:first-child>.sapUxAPObjectPageSubSection`）。
+- `.sapUxAPObjectPageSectionContainer>.sapUiRespGrid` 和 span-12 的网格格子：`padding:0;margin:0`。
+- 内容块 `.sapUxAPBlockContainer`：上下 `padding:0.5rem`，左右 `margin:2rem`（Medium 下 1rem），`background:var(--sapGroup_ContentBackground)`。
+- 没有 `sapUiSizeCompact` 的覆盖规则：紧凑模式下也是 1.5rem 和 1rem。
+
+**原因**：smart-kit 的分区之间是 `.sk-object-page__sections { gap: var(--sk-space-section) }`，令牌在舒适密度下是 32px（`--sk-space-7`），紧凑密度下是 24px。`.sk-section` 自己没有 margin 或 padding，所以卡片之间只有这个 gap，演示页上实测正好 32px。看上去更宽，是因为卡片里最后一个表单还有 16px 的底部内边距（`.sk-form`），这部分在卡片内部。第一张卡片距页签栏 16px，与 UI5 的 1rem 一致。
+
+**决定**：`--sk-space-section` 在两种密度下都取 `--sk-space-6`（24px = 1.5rem），取值写在令牌里，组件不写死；第一张卡片上方的 16px 不变。卡片内的子分区仍沿用 D65 的做法，用分隔线、不另成卡片，这次不改。
+
+**测试**：单测检查令牌在两种密度下的取值、`.sk-section` 没有上下 margin 或 padding。E2E（p7-object-fixes）在舒适和紧凑两种密度下实测相邻卡片相距 24px，第一张卡片距页签栏 16px。
+
+## D72 对象页分区间距统一为 12px；表头照 sap_horizon 半粗体；懒加载不算吸顶区后面的分区（2026-11-30）
+
+**起因**：用户看 06 的截图提了两点。一，对象页页签栏到第一张卡片、卡片与卡片之间这两段空隙高度不一致（16px 和 24px），要调成一样，并且再小一些。二，列表的表头和表行样式几乎一样，要参考 UI5 让表头好认。
+
+**UI5 依据**（SAPUI5 1.154.0，`sap/m/themes/sap_horizon/library.css`，参数值取自 `sap/ui/core/themes/sap_horizon/library.css`）：
+- `.sapMTableTH{background:var(--sapList_HeaderBackground);border-bottom:1px solid var(--sapList_BorderColor)}`，其中 `sapList_HeaderBackground` 为 #fff。
+- `.sapUiTableHeaderDataCell .sapMText,.sapMColumnHeader .sapMText{font-family:var(--sapFontSemiboldDuplexFamily);font-weight:normal;font-size:var(--sapFontSize);color:var(--sapList_HeaderTextColor)}`，sap.ui.table 的表头同一条规则。字体是 72 Semibold Duplex（半粗体），颜色 `sapList_HeaderTextColor` #131e29，与正文同色。表行 `.sapMListTblCell` 用常规字体。
+- 表头和表行靠字重区分，背景都是白色。表格里的分组行（`.sapMGHLI`）背景是 `sapList_TableGroupHeaderBackground` #eff1f2，字体 `sapFontHeaderFamily`（72-Bold）；smart-kit 的分组行原本就是浅灰底加粗，这次不改。
+
+**原因**：smart-kit 的表头是 500 字重、次要文字色、`surface-2` 背景。06 的中文字体没有 500 这一档，渲染成常规字重；背景和次要色又都与表行很接近，所以看不出区别。
+
+**决定**：
+1. 对象页第一张卡片上方和卡片之间用同一个令牌 `--sk-space-section`，两种密度都取 12px（`--sk-space-4`）。对象页内容区的上内边距也用它（`.sk-object-page > .sk-dynamic-page__content`）。这一条有意偏离 sap_horizon（1rem 和 1.5rem），按用户要求取得更紧。
+2. 表头令牌：`--sk-table-header-bg` 改为 surface（白），新增 `--sk-table-header-text`（正文色）和 `--sk-table-header-weight`（600，对应 72 Semibold）。响应式表的 `th` 和网格表（AG Grid 的 `headerTextColor`、`headerFontWeight`）都用这组令牌。
+3. 修改间距后，锚点长页面测试暴露了一个问题：滚到 Extra2 时，路过的 Items 分区底边落进了吸顶的标题区和页签栏后面。懒加载只把完全在窗口上沿以上的内容当作“看不见”，所以 Items 在滚动结束后加载，接着又连续滚动加载了三页，页面跟着下移。现在懒加载和滚动加载用同一个判断（`stickyBottomOf`）：底边在吸顶区下沿以上的内容算作看不见，不加载。
+
+**测试**：
+- 单测：两种密度下的间距令牌、对象页内容区的上内边距、表头令牌，以及响应式表和网格表都使用这组令牌。
+- E2E（p7-object-fixes）：两种密度下第一张卡片和相邻卡片的间距都是 12px；表头字重 ≥ 600、表行 < 500。锚点长页面那条连跑两次都通过。

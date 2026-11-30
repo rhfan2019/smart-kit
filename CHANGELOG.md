@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed (D71, D72)
+
+- Object page: the first section is as far under the anchor bar as the sections are apart, 12px in both densities (`--sk-space-section`; sap_horizon has 1rem and 1.5rem, tightened on request).
+- Table column headers as sap_horizon `sap.m.Table` / `sap.ui.table`: surface background, the text colour, semibold (new tokens `--sk-table-header-text`, `--sk-table-header-weight`; `--sk-table-header-bg` is the surface), so the header stands apart from the rows.
+- A lazy section that ends behind the sticky title and anchor bar counts as not shown: it no longer loads (and grows) after a scroll to a section below it, which moved the page again.
+
 ### Fixed (D70, inspire-eps-ontology)
 
 - List report `views`: switching tabs no longer rebuilds the table. The table of a view opened before stays mounted and hidden, frozen on the query it was shown with, and comes back at once; a view never opened is not rendered (FE `MultipleModeControl`: a table per tab, suspended while not selected). A host refresh reloads the shown view's table, the others when they are opened again. The counts stay on their tabs until new ones are in.
