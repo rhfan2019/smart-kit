@@ -377,13 +377,54 @@ export function propertyFilter(path: string, conditions: Condition[], type: EdmT
   return parts.length === 1 ? parts[0] : parts.join(' and ');
 }
 
-/** Builds the complete $filter. Properties are combined with "and"; "or" groups are already parenthesized. */
+/**
+ * Splits a condition path through a collection navigation ("_Item*\/Plant", see `conditionPath`) at its first "*\/":
+ * the navigation path and the rest. Undefined for any other path.
+ */
+export function lambdaPath(path: string): { navigation: string; rest: string } | undefined {
+  const i = path.indexOf('*/');
+  return i > 0 ? { navigation: path.slice(0, i), rest: path.slice(i + 2) } : undefined;
+}
+
+/**
+ * The $filter of conditions on a property reached through a collection navigation, as the sap.ui.mdc FilterConverter
+ * (createFilters, convertToAnyOrAllFilter) and the V4 ODataListBinding (fetchFilter) of SAPUI5 1.154 write it: the
+ * include conditions OR-combined in one `any` lambda, the exclude conditions AND-combined in one `all` lambda ("the
+ * searched entry must be in none of the targets"), lambda variable L1, e.g.
+ * `_Item/any(L1:L1/Plant eq '1010' or L1/Plant eq '1020') and _Item/all(L1:not (L1/Plant eq '1030'))`.
+ * A further collection navigation inside nests a lambda with the next variable (L2); the mdc converter rejects that.
+ */
+function lambdaFilter(path: string, conditions: Condition[], type: EdmType, opts: FilterOptions, level = 1): string | undefined {
+  const split = lambdaPath(path)!;
+  const variable = `L${level}`;
+  const inner = `${variable}/${split.rest}`;
+  const complete = resolveAll(conditions, opts);
+  const body = (cs: Condition[]) => {
+    if (lambdaPath(inner)) return lambdaFilter(inner, cs, type, opts, level + 1);
+    // the V4 model writes the lambda's condition without parentheses: "or" of the includes, "and" of the excludes
+    const terms = cs.map((c) => (c.exclude ? `not (${single(inner, c, type, opts)})` : single(inner, c, type, opts)));
+    return terms.length ? terms.join(cs[0]!.exclude ? ' and ' : ' or ') : undefined;
+  };
+  const parts: string[] = [];
+  const include = complete.filter((c) => !c.exclude);
+  const exclude = complete.filter((c) => c.exclude);
+  const any = include.length ? body(include) : undefined;
+  if (any) parts.push(`${split.navigation}/any(${variable}:${any})`);
+  const all = exclude.length ? body(exclude) : undefined;
+  if (all) parts.push(`${split.navigation}/all(${variable}:${all})`);
+  return parts.length ? parts.join(' and ') : undefined;
+}
+
+/**
+ * Builds the complete $filter. Properties are combined with "and"; "or" groups are already parenthesized. A path
+ * through a collection navigation, marked as in a condition path ("_Item*\/Plant"), filters with lambda operators.
+ */
 export function toFilter(state: FilterState, typeOf: TypeLookup, opts: FilterOptions = {}): string | undefined {
   const parts: string[] = [];
   for (const [path, conditions] of Object.entries(state)) {
     const type = typeOf(path);
     if (!type) continue;
-    const f = propertyFilter(path, conditions, type, opts);
+    const f = lambdaPath(path) ? lambdaFilter(path, conditions, type, opts) : propertyFilter(path, conditions, type, opts);
     if (f) parts.push(f);
   }
   return parts.length ? parts.join(' and ') : undefined;
@@ -403,6 +444,19 @@ export function matches(value: unknown, conditions: Condition[], type: EdmType, 
   const low = (v: unknown) => (lower && typeof v === 'string' ? v.toLowerCase() : v);
   const test = (c: Condition) => evalCondition(low(value), lower ? { ...c, values: c.values.map(low) } : c, type);
   return (include.length === 0 || include.some(test)) && !exclude.some(test);
+}
+
+/**
+ * Evaluates conditions against the values of a property reached through a collection navigation (one per target row),
+ * with the meaning of the lambda filter `toFilter` writes: some value satisfies an include condition (`any`) and no
+ * value satisfies an exclude condition (`all`).
+ */
+export function matchesAny(values: unknown[], conditions: Condition[], type: EdmType, opts: FilterOptions = {}): boolean {
+  const complete = resolveAll(conditions, opts);
+  const include = complete.filter((c) => !c.exclude);
+  const exclude = complete.filter((c) => c.exclude).map((c) => ({ ...c, exclude: undefined }));
+  return (include.length === 0 || values.some((v) => matches(v, include, type, opts)))
+    && (exclude.length === 0 || !values.some((v) => matches(v, exclude, type, opts)));
 }
 
 const NUMERIC = /^Edm\.(Byte|SByte|Int16|Int32|Int64|Decimal|Double|Single)$/;

@@ -53,10 +53,15 @@ export function toSelectionVariant(filters: FilterState, search: string): Select
   return { SelectionVariantID: '', SelectOptions };
 }
 
-/** Conditions of a SelectionVariant; `$search` and unknown options are skipped (as FE's setSelectionVariant does). */
+/**
+ * Conditions of a SelectionVariant; `$search` and unknown options are skipped (as FE's setSelectionVariant does). A
+ * property name in the form of a condition path ("_Item*\/Plant", a collection navigation) is read as the property
+ * path ("_Item/Plant"), the key of the filter state.
+ */
 export function fromSelectionVariant(sv: SelectionVariant, prefillDescriptions = false): FilterState {
   const out: FilterState = {};
-  for (const so of sv.SelectOptions ?? []) {
+  for (const option of sv.SelectOptions ?? []) {
+    const so = option.PropertyName.includes('*/') ? { ...option, PropertyName: option.PropertyName.replace(/\*\//g, '/') } : option;
     if (so.PropertyName === '$search') continue;
     for (const r of so.Ranges ?? []) {
       let operator: string = r.Option;

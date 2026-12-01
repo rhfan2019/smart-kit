@@ -1,6 +1,6 @@
 /** "Adapt Filters": show or hide filter fields; fields with a value or mandatory fields cannot be hidden (LR-09). */
 import { Button, Checkbox, Group, Modal, ScrollArea, Stack, TextInput, Tooltip } from '@mantine/core';
-import { isFilterable } from '@rhfan2019/smart-kit-core';
+import { isFilterable, resolvePath } from '@rhfan2019/smart-kit-core';
 import { Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useMetaModel, useService, useText } from '../context/SmartKitProvider';
@@ -31,10 +31,12 @@ export interface AdaptFiltersDialogProps {
 
 /**
  * All properties that can be offered as filter fields; with `navigationProperties` also the properties of these
- * single-valued navigation targets (paths `Nav/Property`).
+ * single-valued navigation targets (paths `Nav/Property`); then the UI.SelectionFields through navigations not offered
+ * yet, also through a collection navigation (FE FilterBar converter: the selection fields are property infos of the
+ * filter bar, `_getSelectionFieldsByPath`).
  */
 export function useFilterableProperties(entitySet: string, service?: string, navigationProperties?: string[]): { path: string; label: string }[] {
-  const { type, capabilities } = useMetaModel(entitySet, { service });
+  const { type, capabilities, ui } = useMetaModel(entitySet, { service });
   const { model } = useService(service);
   const navKey = (navigationProperties ?? []).join('|');
   return useMemo(() => {
@@ -49,8 +51,12 @@ export function useFilterableProperties(entitySet: string, service?: string, nav
       const target = n && !n.collection ? model.entityTypes[n.targetType] : undefined;
       if (target) out.push(...offered(target, `${nav}/`));
     }
+    for (const path of ui.selectionFields) {
+      const prop = path.includes('/') && !out.some((f) => f.path === path) ? resolvePath(model.entityTypes, type.fullName, path).property : undefined;
+      if (prop && isFilterable(capabilities, path)) out.push({ path, label: prop.label });
+    }
     return out;
-  }, [type, capabilities, model, navKey]);
+  }, [type, capabilities, model, navKey, ui.selectionFields]);
 }
 
 export function AdaptFiltersDialog(p: AdaptFiltersDialogProps) {

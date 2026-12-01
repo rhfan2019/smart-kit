@@ -223,6 +223,16 @@ describe('SQL: lambda operators any / all (TECH-054)', () => {
     expect(nullable.sql).toContain('not (coalesce(');
   });
 
+  it('D73 the lambdas of an FE filter field through a collection navigation: or inside any, not inside all, not any', () => {
+    const inc = compile('PurchaseOrders', `$filter=${enc("_Item/any(L1:L1/Plant eq '1010' or L1/Plant eq '1020')")}`);
+    expect(inc.sql).toMatch(/exists \(select 1 from "purchasing"\."purchase_order_item" as "t(\d+)" where "t\1"\."purchase_order" = "t0"\."purchase_order" and \("t\1"\."plant" = \$1::text or "t\1"\."plant" = \$2::text\)\)/);
+    expect(inc.parameters).toEqual(expect.arrayContaining(['1010', '1020']));
+    const exc = compile('PurchaseOrders', `$filter=${enc("_Item/all(L1:not (L1/Plant eq '1030'))")}`);
+    expect(exc.sql).toMatch(/not exists \(select 1 from "purchasing"\."purchase_order_item" as "t(\d+)" where "t\1"\."purchase_order" = "t0"\."purchase_order" and not \(not \(/);
+    const notAny = compile('PurchaseOrders', `$filter=${enc("not _Item/any(x:x/Plant eq '1030') and Status eq 'NEW'")}`);
+    expect(notAny.sql).toMatch(/not \(?exists \(select 1 from "purchasing"\."purchase_order_item"/);
+  });
+
   it('nests lambdas, refers to $it and to outer variables, joins single-valued navigations inside', () => {
     const c = compile('PurchaseOrders', `$filter=${enc("_Item/any(i: i/_History/any(h: h/Currency eq $it/Currency and h/Category eq 'GR') and i/_Material/MaterialName eq 'x')")}`);
     expect(c.sql).toMatch(/exists \(select 1 from "purchasing"\."purchase_order_item" as "t(\d+)" left join "purchasing"\."material" as "t\d+" on .* where "t\1"\."purchase_order" = "t0"\."purchase_order" and \(exists \(select 1 from "purchasing"\."item_history" as "t(\d+)" where .*"t\2"\."currency" = "t0"\."currency"/);

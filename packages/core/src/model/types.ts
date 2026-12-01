@@ -535,7 +535,15 @@ export interface FormGroupModel {
 
 export type SubSectionContent =
   | { kind: 'form'; groups: FormGroupModel[] }
-  | { kind: 'table'; navigation: string; targetType: string; columns: ColumnModel[]; presentation: PresentationModel }
+  | {
+    kind: 'table'; navigation: string; targetType: string; columns: ColumnModel[]; presentation: PresentationModel;
+    /**
+     * The facet's annotation path on the target type when it is qualified or a PresentationVariant, e.g.
+     * "@com.sap.vocabularies.UI.v1.LineItem#InObject", "@com.sap.vocabularies.UI.v1.PresentationVariant#InObject":
+     * the sub-table's `metaPath` (FE: the table's annotation path, its presentation's SortOrder is the $orderby).
+     */
+    annotationPath?: string;
+  }
   | { kind: 'dataPoint'; dataPoint: DataPointModel }
   /** Header micro charts (UI.Chart referenced from UI.HeaderFacets). */
   | { kind: 'chart'; chart: ChartModel }

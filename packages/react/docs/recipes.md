@@ -20,7 +20,7 @@ That is the whole page. What appears comes from annotations on the entity type /
 | UI part | Annotation |
 | --- | --- |
 | Title | `UI.HeaderInfo/TypeNamePlural` |
-| Filter fields (default, in order) | `UI.SelectionFields`; mandatory ones from `Capabilities.FilterRestrictions/RequiredProperties` |
+| Filter fields (default, in order) | `UI.SelectionFields`; mandatory ones from `Capabilities.FilterRestrictions/RequiredProperties`; a path through a navigation (`_Supplier/Country`, also a collection: `_ProcessUses/ProcessCode`) takes label, value help and type from the target property |
 | Search field | `Capabilities.SearchRestrictions/Searchable` |
 | Columns | `UI.LineItem` (`DataField`, `DataFieldForAnnotation` → `UI.DataPoint` / `UI.Chart`, `DataFieldForAction` → toolbar or inline actions) |
 | Default sort, default filters | `UI.PresentationVariant/SortOrder`, `UI.SelectionVariant` (or a `UI.SelectionPresentationVariant`) |
@@ -178,6 +178,25 @@ export function OpenOrders() {
 A filter value is a list of conditions per property path: `{ Status: [{ operator: 'EQ', values: ['NEW'] }] }`.
 Operators: `EQ`, `NE`, `BT` (two values), `NB`, `LT`, `LE`, `GT`, `GE`, `Contains`, `NotContains`, `StartsWith`,
 `EndsWith`, `Empty`, `NotEmpty` (`OPERATORS` in core lists them with their arity).
+
+A filter field through a collection navigation (one object, many rows; e.g. the processes an object belongs to:
+`UI.SelectionFields` `_ProcessUses/ProcessCode`, `_ProcessUses` a `Collection(...)` navigation) keeps that path in
+the filter state, the summary, saved views and the page state, and filters with lambda operators, as Fiori elements
+1.154 writes them: the include conditions in one `any`, or-combined, the exclude conditions in one `all`:
+
+```text
+{ '_ProcessUses/ProcessCode': [{ operator: 'EQ', values: ['P2P'] }, { operator: 'EQ', values: ['P2M'] }] }
+  → _ProcessUses/any(L1:L1/ProcessCode eq 'P2P' or L1/ProcessCode eq 'P2M')
+{ '_ProcessUses/ProcessCode': [{ operator: 'EQ', values: ['O2C'], exclude: true }] }
+  → _ProcessUses/all(L1:not (L1/ProcessCode eq 'O2C'))
+```
+
+Every operator works inside the lambda (`contains(L1/ProcessCode,'2')`, `L1/Weight ge 1 and L1/Weight le 5` …); other
+fields are and-combined as usual. `MemoryProvider` reads the same meaning (some target row meets an include, none an
+exclude), and `smart-kit-server` reads `any(…)`, `all(…)` and `not …/any(…)`. The target entity needs only its key and
+the filtered property (a link view with the object's key and the code is enough); put `Common.ValueList` /
+`Common.ValueListWithFixedValues` on that property. `conditionPath(model.entityTypes, type, path)` gives FE's condition
+path (`_ProcessUses*/ProcessCode`); `toFilter` accepts that form too, and `setSelectionVariant` reads it as the path.
 
 ## 5. One object, custom layout
 

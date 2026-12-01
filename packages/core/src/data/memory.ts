@@ -1,6 +1,6 @@
 /** In-memory data provider: evaluates query requests directly (tests, Storybook, demos without a backend). */
-import { compareValues, matches } from '../conditions/conditions';
-import type { EntityTypeModel, MetaModel, NavigationModel } from '../model/types';
+import { compareValues, matches, matchesAny, type Condition, type FilterOptions } from '../conditions/conditions';
+import type { EdmType, EntityTypeModel, MetaModel, NavigationModel } from '../model/types';
 import { keyPredicate, resolveEntityPath, type EntityPath } from '../query/entityPath';
 import { EDIT_STATE, editStateOf, matchesEditState } from '../query/draftEditState';
 import { hiddenFilterPath } from '../query/hiddenFilters';
@@ -134,6 +134,35 @@ export class MemoryProvider implements DataProvider {
     return cur ? cur[segs[segs.length - 1]!] : undefined;
   }
 
+  /**
+   * Whether a row meets the conditions on a path. A path through a collection navigation ("_Item/Plant" or the
+   * condition path "_Item*\/Plant") is met when any target row meets the include conditions and none the exclude ones,
+   * as the lambda filter of `toFilter` (sap.ui.mdc FilterConverter any / all).
+   */
+  private meets(entitySet: string, typeName: string, row: Row, path: string, conditions: Condition[], type: EdmType, o: FilterOptions): boolean {
+    const segs = path.split('/');
+    let rows: Row[] = [row];
+    let set = entitySet;
+    let tn = typeName;
+    let collection = false;
+    for (let i = 0; i < segs.length - 1 && rows.length; i++) {
+      const name = segs[i]!.replace(/\*$/, '');
+      const nav = this.o.model.entityTypes[tn]!.navigations[name]!;
+      collection ||= nav.collection;
+      const next: Row[] = [];
+      for (const r of rows) {
+        const n = this.navigate(set, tn, r, name);
+        set = n.set;
+        next.push(...(nav.collection ? n.rows : n.rows.slice(0, 1)));
+      }
+      rows = next;
+      tn = nav.targetType;
+    }
+    const last = segs[segs.length - 1]!;
+    if (!collection) return matches(rows[0]?.[last], conditions, type, o);
+    return matchesAny(rows.map((r) => r[last]), conditions, type, o);
+  }
+
   async query(req: QueryRequest, opts: RequestOptions = {}): Promise<QueryResult> {
     await this.delay(opts.signal);
     const model = this.o.model;
@@ -156,7 +185,7 @@ export class MemoryProvider implements DataProvider {
       rows = rows.filter((r) => Object.entries(f).every(([key, cs]) => {
         if (key === EDIT_STATE) return true;
         const p = hiddenFilterPath(key) ?? key;
-        return matches(val(r, p), cs, typeOf(p), { caseInsensitive: req.caseInsensitive });
+        return this.meets(info.entitySet, info.typeName, r, p, cs, typeOf(p), { caseInsensitive: req.caseInsensitive });
       }));
       if (f[EDIT_STATE]) {
         // the other version of a draft-enabled row (OData SiblingEntity): same keys apart from IsActiveEntity
@@ -168,7 +197,7 @@ export class MemoryProvider implements DataProvider {
     }
     if (req.anyOf && Object.keys(req.anyOf).length) {
       const a = req.anyOf;
-      rows = rows.filter((r) => Object.entries(a).some(([p, cs]) => matches(val(r, p), cs, typeOf(p), { caseInsensitive: req.caseInsensitive })));
+      rows = rows.filter((r) => Object.entries(a).some(([p, cs]) => this.meets(info.entitySet, info.typeName, r, p, cs, typeOf(p), { caseInsensitive: req.caseInsensitive })));
     }
     if (req.search) {
       const terms = req.search.toLowerCase().split(/\s+/).filter(Boolean);

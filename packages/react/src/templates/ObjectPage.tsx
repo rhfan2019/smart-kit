@@ -1015,6 +1015,9 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
         ...tableSettingsOf(ts ?? {}, { massEditGrouping: 'ChangeSet' }),
         service: p.service,
         contextPath: `/${entitySet}/${nav}`,
+        // a qualified line item or a PresentationVariant of the facet: its columns and its presentation (SortOrder →
+        // $orderby, FE TableConverter); the unqualified line item is the table's default
+        metaPath: sub.content.kind === 'table' ? sub.content.annotationPath : undefined,
         bindingContext: readPath,
         header: ts?.header ?? label(sub),
         headerVisible: ts?.headerVisible === false || (quick?.hideTableTitle && quick.paths.length > 0) ? false : undefined,

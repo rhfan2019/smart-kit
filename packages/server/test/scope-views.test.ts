@@ -124,6 +124,15 @@ describe.skipIf(!available)('scope through a navigation between views (PostgreSQ
     expect(ids((await get("Invoices?$filter=_ScopeKeys/any(k: k/CompanyCode eq '2000')", '1000')).body)).toEqual(['A']);
   });
 
+  it('D73 filters through the collection navigation with the lambdas FE writes (any with or, all with not, not any)', async () => {
+    // A has company codes 1000 and 2000, B 2000, C 1000; the scope of company 2000 shows A and B
+    expect(ids((await get(`Invoices?$filter=${encodeURIComponent("_ScopeKeys/any(L1:L1/CompanyCode eq '1000' or L1/CompanyCode eq '3000')")}&$orderby=Id`, '2000')).body)).toEqual(['A']);
+    expect(ids((await get(`Invoices?$filter=${encodeURIComponent("_ScopeKeys/all(L1:not (L1/CompanyCode eq '1000'))")}&$orderby=Id`, '2000')).body)).toEqual(['B']);
+    expect(ids((await get(`Invoices?$filter=${encodeURIComponent("not _ScopeKeys/any(x:x/CompanyCode eq '1000')")}&$orderby=Id`, '2000')).body)).toEqual(['B']);
+    expect(ids((await get(`Invoices?$filter=${encodeURIComponent("_ScopeKeys/any(L1:L1/CompanyCode eq '2000') and _ScopeKeys/all(L1:not (L1/CompanyCode eq '1000')) and Amount gt 0")}&$orderby=Id`, '2000')).body)).toEqual(['B']);
+    expect((await get(`Invoices/$count?$filter=${encodeURIComponent("_ScopeKeys/any(L1:contains(L1/CompanyCode,'00'))")}`, '2000')).body).toBe('2');
+  });
+
   it('keeps writes inside the scope', async () => {
     const svc = service();
     const patch = (key: string) => svc.handle(new Request(`${ROOT}Invoices('${key}')`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Note: 'x' }) }));

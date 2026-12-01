@@ -45,6 +45,7 @@
 - `compareValues`
 - `ConcurrencyError`
 - `conditionAllowed`
+- `conditionPath`
 - `createMessage`
 - `createSessionPageStateStore`
 - `csdlJsonToXml`
@@ -92,9 +93,11 @@
 - `isRelativeDateOperator`
 - `isSortable`
 - `keyPredicate`
+- `lambdaPath`
 - `LiteralError`
 - `loadService`
 - `matches`
+- `matchesAny`
 - `MAX_GROUP_VALUES`
 - `MemoryPageStateStore`
 - `MemoryProvider`

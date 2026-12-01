@@ -77,6 +77,16 @@ describe('$filter parser', () => {
     fails(() => parseFilter('_Item/any(i: i/Plant eq 1)/Plant eq 1'), 400, 'InvalidSyntax');
     fails(() => parseFilter('_Item/any(i i/Plant eq 1)'), 400, 'InvalidSyntax');
   });
+
+  it('D73 reads the lambdas FE 1.154 writes for a filter field through a collection navigation (variable L1, no blanks)', () => {
+    const code = (v: string) => ({ kind: 'compare', op: 'eq', left: { kind: 'path', segments: ['L1', 'ProcessCode'] }, right: { kind: 'literal', type: 'string', value: v } });
+    expect(parseFilter("_ProcessUses/any(L1:L1/ProcessCode eq 'P2P' or L1/ProcessCode eq 'P2M') and _ProcessUses/all(L1:not (L1/ProcessCode eq 'O2C'))")).toEqual({
+      kind: 'and',
+      left: { kind: 'lambda', op: 'any', path: ['_ProcessUses'], variable: 'L1', body: { kind: 'or', left: code('P2P'), right: code('P2M') } },
+      right: { kind: 'lambda', op: 'all', path: ['_ProcessUses'], variable: 'L1', body: { kind: 'not', operand: code('O2C') } },
+    });
+    expect(parseFilter("not _ProcessUses/any(x:x/ProcessCode eq 'O2C')")).toMatchObject({ kind: 'not', operand: { kind: 'lambda', op: 'any', variable: 'x' } });
+  });
 });
 
 describe('$search parser', () => {

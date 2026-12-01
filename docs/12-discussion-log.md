@@ -1319,3 +1319,39 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 **测试**：
 - 单测：两种密度下的间距令牌、对象页内容区的上内边距、表头令牌，以及响应式表和网格表都使用这组令牌。
 - E2E（p7-object-fixes）：两种密度下第一张卡片和相邻卡片的间距都是 12px；表头字重 ≥ 600、表行 < 500。锚点长页面那条连跑两次都通过。
+
+## D73 经一对多导航的筛选字段：照 FE 1.154 写 lambda（2026-11-30）
+
+**起因**：inspire-eps-ontology 的“本体建模”“数据工程”列表页要按端到端流程筛选。一个对象可以属于多个流程，流程关联在一对多的子视图里，列表实体有集合导航 `_ProcessUses`（目标只有 ObjectId、ProcessCode）。`UI.SelectionFields` 写 `_ProcessUses/ProcessCode` 时，smart-kit 生成 `_ProcessUses/ProcessCode eq 'P2P'`，这在 OData 里不合法（集合导航后面不能直接跟属性）。
+
+**UI5 依据**（SAPUI5 1.154.0）：
+- `sap/fe/core/converters/controls/ListReport/FilterBar.js` `_getConditionPath`：选择字段路径里每个集合导航段加 `*`，条件路径为 `_ProcessUses*/ProcessCode`；标签取目标属性的 `Common.Label`，分组取目标实体类型。
+- `sap/ui/mdc/condition/FilterConverter.js` `createFilters` / `convertToAnyOrAllFilter`：对 `navPath*/propertyPath`，同一字段的包含条件用 or 合成一个 `Any` 过滤器，排除条件用 and 合成一个 `All` 过滤器（注释：“the searched entry must be in none of the targets”），lambda 变量固定为 `L1`。
+- `sap/ui/model/odata/v4/ODataListBinding.js` `fetchFilter`：lambda 写成 `path/any(L1:…)`，里面的 or 不加括号。
+
+**决定**：
+1. 写法照 FE：`_ProcessUses/any(L1:L1/ProcessCode eq 'P2P' or L1/ProcessCode eq 'P2M')`；排除 `_ProcessUses/all(L1:not (L1/ProcessCode eq 'O2C'))`；包含和排除都有时两段用 and 连接；和其他字段照旧 and。lambda 里的单个条件沿用 smart-kit 现有写法（排除写 `not (…)`，BT 写 `ge … and … le`，tolower 照旧）。任务说明里举的例子是 `x` 变量和 `not _ProcessUses/any(…)`，语义与 FE 的 `all(L1:not …)` 相同（空集合时两者都为真），按铁律取 FE 写法。
+2. 筛选状态、摘要、视图（变式）、页面状态里的键仍是注解路径 `_ProcessUses/ProcessCode`；`filterString` 发请求时用 `conditionPath` 换成 FE 的条件路径，`toFilter` 见到 `*/` 就写 lambda。这样不用改筛选栏、能力限制、必填、标签、值帮助等所有按属性路径查的地方。`resolvePath` 能读带 `*` 的路径；`setSelectionVariant` 收到 `_ProcessUses*/ProcessCode` 时转成注解路径。
+3. `MemoryProvider` 对经集合导航的路径按“有子行满足包含条件、且没有子行满足排除条件”判断（`matchesAny`）。
+4. “调整筛选”除了自身属性和单值导航属性，还列出 SelectionFields 里经导航的字段，否则隐藏后无法再加回来。
+5. 连续模式下的“不再满足筛选”提示，不检查经集合导航的路径（行数据里没有子行）。
+6. 两层以上集合导航时，内层嵌套 lambda（变量 L2）。mdc 遇到这种路径会报错，这里取能用的写法。
+7. `smart-kit-server` 原来就能解析 `any()`、`all()`、`not …/any()` 并转成 SQL。这次补了测试，覆盖 FE 生成的写法：变量名不带空格、lambda 内有 or、`all` 内有 not，并在 PostgreSQL 视图上跑了端到端测试。
+
+**测试**：core `lambda-filter.test.ts`（条件路径、各种操作符、排除、filterString、隐藏筛选和 anyOf、matchesAny、MemoryProvider）；react `d73-lambda-filter.test.tsx`（筛选栏标签和固定值、调整筛选、列表报表请求的 `$filter` 和结果行、摘要、选择变式、页面状态）；server parser / sql / scope-views（PostgreSQL）。
+
+## D74 对象页子表按 PresentationVariant 的 SortOrder 排序（2026-11-30）
+
+**起因**：inspire-eps-ontology 给子表类型写了 `UI.LineItem#InObject` 和 `UI.PresentationVariant#InObject`（SortOrder 为 SortKey 升序，Visualizations 为 `@UI.LineItem#InObject`），Facet Target 是 `_Processes/@UI.LineItem#InObject`，子表却按键的字母序显示（O2C、P2M、P2P）。
+
+**原因**：模型里子表内容的 `presentation` 已经取了 `PresentationVariant#InObject`，但对象页渲染子表时没把 Facet 的注解路径交给 `Table`：列取自子分区，排序取的是目标类型无限定符的 presentation，请求里没有 `$orderby`。Facet Target 写成 `_Processes/@UI.PresentationVariant#InObject` 时，core 不认这种目标，子表根本不出现。
+
+**FE 依据**：FE TableConverter 按表的注解路径找 presentation（getTableAnnotationConfiguration）；Facet 指向 PresentationVariant 时，表取它 Visualizations 里的 LineItem，SortOrder 作为绑定的 `$orderby`。
+
+**决定**：
+1. 子表内容新增 `annotationPath`。限定符的 LineItem 或 PresentationVariant 作 Target 时，记下目标类型上的注解路径（如 `@com.sap.vocabularies.UI.v1.LineItem#InObject`）；对象页把它作为子表的 `metaPath`。`Table` 原有的 `resolveMetaPath` 会取同限定符 PresentationVariant 的排序（smart-kit 原有约定），或者取 PresentationVariant 本身的排序和它的 LineItem。
+2. core 认 `_Nav/@UI.PresentationVariant#Q` 作子表 Target：列取它 Visualizations 里的 LineItem，排序取它的 SortOrder。
+3. 无限定符的 `_Nav/@UI.LineItem` 照旧，不传 `metaPath`。
+4. 子表是单独的请求（以父对象为来源读导航），不经对象请求的 `$expand`，所以 `$orderby` 直接写在子表请求上。
+
+**测试**：react `d74-subtable-sort.test.tsx`（两种 Target：请求带 `$orderby=SortKey`，行序 P2P、P2M、O2C）。

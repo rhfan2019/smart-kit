@@ -636,18 +636,44 @@ interface UiContext {
   warn: (code: string, message: string, target?: string, level?: ModelWarning['level']) => void;
 }
 
-/** Resolves "nav1/nav2/Prop" against an entity type; returns the property and its owning type. */
+/**
+ * Resolves "nav1/nav2/Prop" against an entity type; returns the property and its owning type. A navigation segment may
+ * carry the "*" of a condition path ("_Item*\/Plant", see `conditionPath`).
+ */
 export function resolvePath(entityTypes: Record<string, EntityTypeModel>, typeName: string, path: string): { property?: PropertyModel; type?: EntityTypeModel; navigationPath: string[] } {
   const segments = path.split('/');
   let type = entityTypes[typeName];
   const navigationPath: string[] = [];
   for (let i = 0; i < segments.length - 1; i++) {
-    const nav = type?.navigations[segments[i]!];
+    const nav = type?.navigations[segments[i]!.replace(/\*$/, '')];
     if (!nav) return { navigationPath };
     navigationPath.push(nav.name);
     type = entityTypes[nav.targetType];
   }
   return { property: type?.properties[segments[segments.length - 1]!], type, navigationPath };
+}
+
+/**
+ * The condition path of a filter property (FE FilterBar converter `_getConditionPath`): every collection-valued
+ * navigation segment is marked with "*", e.g. "_ProcessUses/ProcessCode" → "_ProcessUses*\/ProcessCode". Conditions on
+ * such a path filter with a lambda operator (`toFilter`: sap.ui.mdc FilterConverter `navPath*\/propertyPath`).
+ * Paths without a collection navigation are returned as they are; a "*" already in the path is recomputed.
+ */
+export function conditionPath(entityTypes: Record<string, EntityTypeModel>, typeName: string, path: string): string {
+  if (!path.includes('/') || path.startsWith('$')) return path;
+  const segments = path.replace(/\*\//g, '/').split('/');
+  let type = entityTypes[typeName];
+  let changed = path.includes('*/');
+  for (let i = 0; i < segments.length - 1; i++) {
+    const nav = type?.navigations[segments[i]!];
+    if (!nav) return path;
+    if (nav.collection) {
+      segments[i] = `${segments[i]}*`;
+      changed = true;
+    }
+    type = entityTypes[nav.targetType];
+  }
+  return changed ? segments.join('/') : path;
 }
 
 /** Splits "nav/@UI.LineItem#Q" or "@com.sap.vocabularies.UI.v1.FieldGroup#Q" into navigation, term and qualifier. */
@@ -1414,19 +1440,33 @@ export function parseAnnotationPath(path: string): { term: string; qualifier: st
   return { term: termFull!.split('.').pop()!, qualifier: qualifier ?? '' };
 }
 
-/** Builds the table content for a "nav/@UI.LineItem" facet target. */
-function tableFor(typeName: string, navigation: string, ctx: UiContext, qualifier?: string): SubSectionModel['content'] | undefined {
+/**
+ * Builds the table content for a "nav/@UI.LineItem" facet target, or for "nav/@UI.PresentationVariant#Q" (its LineItem
+ * visualization and its presentation, FE TableConverter getTableAnnotationConfiguration).
+ */
+function tableFor(typeName: string, navigation: string, ctx: UiContext, qualifier?: string, term: 'LineItem' | 'PresentationVariant' = 'LineItem'): SubSectionModel['content'] | undefined {
   const nav = ctx.entityTypes[typeName]?.navigations[navigation];
   if (!nav || !nav.collection) return undefined;
   const target = nav.targetType;
   const tui: Any = ctx.raw[target]?.annotations?.UI ?? {};
+  if (term === 'PresentationVariant') {
+    const pv: Any = tui[qualifier ? `PresentationVariant#${qualifier}` : 'PresentationVariant'];
+    if (!pv) return undefined;
+    const viz = ((pv.Visualizations ?? []) as unknown[]).map((v) => str((v as Any)?.value) ?? pathOf(v) ?? '').find((v) => v.includes('LineItem'));
+    if (viz === undefined) return undefined;
+    const lineItemQualifier = viz.includes('#') ? viz.split('#')[1]! : '';
+    const table = tableFor(typeName, navigation, ctx, lineItemQualifier);
+    return table?.kind === 'table'
+      ? { ...table, presentation: presentationFrom(pv).presentation, annotationPath: `@com.sap.vocabularies.UI.v1.PresentationVariant${qualifier ? `#${qualifier}` : ''}` }
+      : table;
+  }
   const semanticKey = ((ctx.raw[target]?.annotations?.Common?.SemanticKey ?? []) as unknown[]).map(pathOf).filter(Boolean) as string[];
   const records = tui[qualifier ? `LineItem#${qualifier}` : 'LineItem'];
   const columns = records ? buildFields(records, target, ctx, `${target}@UI.LineItem`, semanticKey) : deriveColumns(ctx.entityTypes[target]!, ctx.entityTypes);
   // The presentation of this sub-table (PresentationVariant#Q of its line item's qualifier, smart-kit addition: FE
   // reads it when the facet targets the PresentationVariant), else the type's own.
   const { presentation } = presentationFrom((qualifier && tui[`PresentationVariant#${qualifier}`]) || tui.PresentationVariant);
-  return { kind: 'table', navigation, targetType: target, columns, presentation };
+  return { kind: 'table', navigation, targetType: target, columns, presentation, ...(qualifier ? { annotationPath: `@com.sap.vocabularies.UI.v1.LineItem#${qualifier}` } : {}) };
 }
 
 function facetId(f: Any, fallback: string): string {
@@ -1438,6 +1478,10 @@ function contentForReference(f: Any, typeName: string, ctx: UiContext, semanticK
   if (!target) return undefined;
   const { navigation, term, qualifier } = splitAnnotationPath(target);
   if (term === 'LineItem') return tableFor(typeName, navigation, ctx, qualifier);
+  if (term === 'PresentationVariant' && navigation) {
+    const table = tableFor(typeName, navigation, ctx, qualifier, 'PresentationVariant');
+    if (table) return table;
+  }
   const group = (fields: FieldModel[], label: string | undefined): SubSectionModel['content'] => ({
     kind: 'form',
     groups: [{

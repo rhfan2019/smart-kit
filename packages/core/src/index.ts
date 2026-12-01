@@ -7,7 +7,7 @@ export type {
   PresentationModel, PropertyModel, RecursiveHierarchyModel, SideEffectsModel, TrendCalculationModel, SectionModel, SubSectionContent, SubSectionModel, TextArrangement, ValueListModel,
   ValueListParameter, ValueRef,
 } from './model/types';
-export { buildModel, resolvePath, parseAnnotationPath, DEFAULT_CAPABILITIES, type BuildModelOptions } from './model/buildModel';
+export { buildModel, resolvePath, conditionPath, parseAnnotationPath, DEFAULT_CAPABILITIES, type BuildModelOptions } from './model/buildModel';
 export { DERIVED_GENERAL_SECTION, deriveColumns } from './model/derive';
 export { humanize } from './model/labels';
 export { evaluateExpression, expressionPaths, hiddenPaths, isHiddenFor, type HiddenRef } from './model/expression';
@@ -23,7 +23,7 @@ export { csdlJsonToXml } from './csdl/csdlJsonToXml';
 export { ModelError, toCsdlXml, type CsdlSource } from './csdl/load';
 
 export {
-  OPERATORS, OPERATOR_ARITY, toFilter, propertyFilter, isComplete, activeFilterPaths, matches, compareValues, compareDecimal, startOfDayIso,
+  OPERATORS, OPERATOR_ARITY, toFilter, propertyFilter, isComplete, activeFilterPaths, matches, matchesAny, lambdaPath, compareValues, compareDecimal, startOfDayIso,
   RELATIVE_DATE_OPERATORS, isRelativeDateOperator, relativeDateRange, resolveCondition, todayIn,
   COUNT_DATE_OPERATORS, FIXED_DAY_OPERATORS, setDefaultWeekStart, MDC_DATE_OPERATORS, relativeDateValueTypes, type FixedDayOperator,
   type Condition, type FilterState, type Operator, type ValueOperator, type RelativeDateOperator, type FilterOptions,

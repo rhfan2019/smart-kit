@@ -14,7 +14,7 @@
  */
 import { ActionIcon, Alert, Anchor, Button, Group, Menu, Modal, Popover, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import {
-  canGroup, canSubtotal, canTotal, capabilitiesFor, createMessage, hierarchyOf, isAbortError, isHiddenFor, isSortable, keyPredicate, matches, messagesFromError, parseAnnotationPath, resolvePath, RolledBackError, sourceInfo, STANDARD_VARIANT_ID, withHiddenFilters, writeAll, TRANSIENT, TRANSIENT_ID,
+  canGroup, canSubtotal, canTotal, capabilitiesFor, conditionPath, createMessage, hierarchyOf, isAbortError, isHiddenFor, isSortable, keyPredicate, matches, messagesFromError, parseAnnotationPath, resolvePath, RolledBackError, sourceInfo, STANDARD_VARIANT_ID, withHiddenFilters, writeAll, TRANSIENT, TRANSIENT_ID,
   type ActionModel, type EntityTypeModel, type FieldModel, type FilterState, type MetaModel, type Message, type MessageType, type PresentationModel, type QueryRequest, type QuerySource, type Row, type SortItem, type TotalsEntry, type VariantContent,
 } from '@rhfan2019/smart-kit-core';
 import { useQueryClient } from '@tanstack/react-query';
@@ -1716,7 +1716,8 @@ function TableCore(p: CoreSettings) {
         const merged = { ...x.target.row, ...(x.row ?? {}) };
         const k = keyOf(x.target.row);
         next[k] = merged;
-        const fits = Object.entries(filters).every(([path, conds]) => path.startsWith('$') || matches(getPath(merged, path), conds, resolvePath(model.entityTypes, info.typeName, path).property?.edmType ?? 'Edm.String'));
+        // a path through a collection navigation (a lambda filter) is not in the row: not checked
+        const fits = Object.entries(filters).every(([path, conds]) => path.startsWith('$') || conditionPath(model.entityTypes, info.typeName, path).includes('*/') || matches(getPath(merged, path), conds, resolvePath(model.entityTypes, info.typeName, path).property?.edmType ?? 'Edm.String'));
         if (!fits) out.push({ id: `nm-${k}-${Date.now()}`, type: 'info', message: t('table.noLongerMatches', { item: x.target.label }), source: 'server' });
         apiRef.current?.getRowNode(k)?.setData(merged);
       }

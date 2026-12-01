@@ -4,7 +4,7 @@ import { restrictConditions } from '../conditions/filterExpressions';
 import { EDIT_STATE, editStateFilter, editStateOf } from './draftEditState';
 import { hiddenFilterPath, hiddenFiltersOf } from './hiddenFilters';
 import { capabilitiesFor, isFilterable, isSortable } from '../model/access';
-import { resolvePath } from '../model/buildModel';
+import { conditionPath, resolvePath } from '../model/buildModel';
 import { hiddenPaths } from '../model/expression';
 import type { ChartModel, DataPointModel, EntityUi, FieldModel, MetaModel, PropertyModel, SubSectionModel, ValueListModel } from '../model/types';
 import { resolveEntityPath, type EntityPath } from './entityPath';
@@ -736,24 +736,39 @@ export function typeLookup(model: MetaModel, typeName: string) {
   return (path: string) => resolvePath(model.entityTypes, typeName, path).property?.edmType;
 }
 
+/**
+ * The filter state with condition paths (`conditionPath`): a property path through a collection navigation gets its
+ * "*" marker, so that `toFilter` writes a lambda (FE: SelectionFields "_Item/Plant" → condition path "_Item*\/Plant").
+ * Keys starting with "$" (search, editing status, hidden filters) stay as they are.
+ */
+function withConditionPaths(model: MetaModel, typeName: string, state: FilterState): FilterState {
+  const keys = Object.keys(state);
+  const paths = keys.map((key) => (key.startsWith('$') ? key : conditionPath(model.entityTypes, typeName, key)));
+  if (paths.every((p, i) => p === keys[i])) return state;
+  const out: FilterState = {};
+  keys.forEach((key, i) => (out[paths[i]!] = [...(out[paths[i]!] ?? []), ...state[key]!]));
+  return out;
+}
+
 /** Builds the $filter string of a request (filters and anyOf). */
 export function filterString(model: MetaModel, typeName: string, req: Pick<QueryRequest, 'filters' | 'anyOf' | 'anyOfOnly' | 'timeZone' | 'caseInsensitive' | 'hiddenFiltersFirst' | 'levelFilter'>, o: { wrapHidden?: boolean } = {}): string | undefined {
+  const paths = (f: FilterState) => withConditionPaths(model, typeName, f);
   if (req.levelFilter) {
     // the group's conditions first, the binding's filter in parentheses (_AggregationCache)
-    const level = toFilter(req.levelFilter, typeLookup(model, typeName), { timeZone: req.timeZone, caseInsensitive: req.caseInsensitive });
+    const level = toFilter(paths(req.levelFilter), typeLookup(model, typeName), { timeZone: req.timeZone, caseInsensitive: req.caseInsensitive });
     const rest = filterString(model, typeName, { ...req, levelFilter: undefined }, o);
     return level && rest ? `${level} and (${rest})` : level ?? rest;
   }
   const typeOf = typeLookup(model, typeName);
   const parts: string[] = [];
   if (req.anyOfOnly && req.anyOf && !req.filters) {
-    const ors = Object.entries(req.anyOf).map(([p, cs]) => toFilter({ [p]: cs }, typeOf, { timeZone: req.timeZone, caseInsensitive: req.caseInsensitive })).filter((x): x is string => Boolean(x));
+    const ors = Object.entries(paths(req.anyOf)).map(([p, cs]) => toFilter({ [p]: cs }, typeOf, { timeZone: req.timeZone, caseInsensitive: req.caseInsensitive })).filter((x): x is string => Boolean(x));
     return ors.length ? ors.join(' or ') : undefined;
   }
-  const all = req.filters ? toFilter(req.filters, typeOf, { timeZone: req.timeZone, caseInsensitive: req.caseInsensitive }) : undefined;
+  const all = req.filters ? toFilter(paths(req.filters), typeOf, { timeZone: req.timeZone, caseInsensitive: req.caseInsensitive }) : undefined;
   if (all) parts.push(all);
   if (req.anyOf) {
-    const ors = Object.entries(req.anyOf)
+    const ors = Object.entries(paths(req.anyOf))
       .map(([p, cs]) => toFilter({ [p]: cs }, typeOf, { timeZone: req.timeZone, caseInsensitive: req.caseInsensitive }))
       .filter((x): x is string => Boolean(x));
     if (ors.length) parts.push(ors.length === 1 ? ors[0]! : `(${ors.join(' or ')})`);
@@ -763,7 +778,7 @@ export function filterString(model: MetaModel, typeName: string, req: Pick<Query
   // Each property of a hidden selection variant is a filter of its own, in parentheses as the SAPUI5 V4 model writes
   // FE's per-SelectOption filters ("(Status eq 'A' or Status eq 'B') and (CompanyCode eq '1000')").
   const hidden: string[] = [];
-  for (const [path, conds] of Object.entries(hiddenFiltersOf(req.filters))) {
+  for (const [path, conds] of Object.entries(paths(hiddenFiltersOf(req.filters)))) {
     const f = toFilter({ [path]: conds }, typeOf, { timeZone: req.timeZone, caseInsensitive: req.caseInsensitive });
     if (f) hidden.push((o.wrapHidden === false && !/ or /.test(f)) || wrapped(f) ? f : `(${f})`);
   }
