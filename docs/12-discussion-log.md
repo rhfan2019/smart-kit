@@ -1386,3 +1386,4 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 6. PostgreSQL 下 AC-LR-14（/contacts）和 P2-LR-17（其他用户的草稿）依赖只有测试服务才有的数据 → 在 PostgreSQL 配置下跳过（PostgreSQL 草稿由 `pg/draft.spec.ts` 覆盖）。
 7. 长页锚点滚动：D68 设计时长最多 450ms，GitHub 运行器的长帧使实测到 526–540ms → 本地仍按 500ms，CI 上按 650ms。
 8. 主题截图（AC-THEME-01）：D75 改了画法，用 `npm run test:slow -- … --update-snapshots` 重新生成 Linux 基线。
+9. `verify:pack`（前面的步骤失败时没跑到）：D59 的 `import 'dayjs/locale/zh-cn'` 在 Node ESM 下找不到模块（dayjs 没有 exports 映射），在 Node 里导入包就报 ERR_MODULE_NOT_FOUND → 改为 `dayjs/locale/zh-cn.js`（patch changeset）。
