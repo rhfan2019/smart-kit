@@ -1372,3 +1372,17 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 
 **测试**：e2e 里断言“按钮压线居中”的用例（AC-LR-13、AC-OP-02、P2-DPH-02）改为断言按钮在标题栏内、在动作之后、在页头那条线之上；AC-OP-11 的键盘用例从页头内容的最后一个元素 Tab 出去；AC-OP-05 和 p7“表单随宽度分列”改为描述表的列数（1、1、2、2）和标签位置（< 600px 在上，其余在左）；AC-OP-01 的 Facet 计数包括卡片排里的；AC-OP-03（页签切换时页签栏不动）原来在对象数据到达前就量位置，改为等页头内容齐了再量。
 `p2-list` AC-LR-05（日期范围）在改动前就失败：用例写死 2026 年 11 月，日历打开的是当月（12 月），与本条无关。
+
+## D76 main 的 CI 从 D64 起变红：发布前修绿（2026-12-02）
+
+**起因**：用户要求发布 npm。release.yml 只在 main 的 CI 成功后运行，而 fbf8e70（D64–D70）起 main 连续 4 次 CI 失败，版本 PR 一直没生成。用户决定先修绿 CI 再发布（不走手动触发绕过）。
+
+**原因和处理**（都不改产品代码）：
+1. `check:ui5`：D70 给 `m/Table`（ResponsiveTable）加的 `rowNavigated`、`growingBusy` 没登记偏差 → 登记 DV-cols-003、DV-cols-004（kit-extension）。
+2. 日期用例跟着日历走：测试数据只到 2026 年 11 月，日历和相对日期按“今天”（12 月）取不到行。AC-LR-05、date7-unrestricted-date-condition、filter4-date-last-weeks 用 `page.clock.setFixedTime` 把“今天”固定在 11 月（只固定 Date，计时器照常）。
+3. FE 对照 op6：D75 把 DataPoint 页头 Facet 放进 `.sk-object-header__cards`，读取改为也读卡片排里的 Facet。
+4. FE 对照 display4-contacts：14 列按 FE 规则的列宽（D56、D57）总宽超过 2400px，网格表的列虚拟化把最后几列移出 DOM（FE 经 API 读全部列）→ 该场景视口 4000px。
+5. FE 对照 views4-chart-view：D70 后打开过的视图的表格留在 DOM 里（隐藏），读取改为只认可见的表格。
+6. PostgreSQL 下 AC-LR-14（/contacts）和 P2-LR-17（其他用户的草稿）依赖只有测试服务才有的数据 → 在 PostgreSQL 配置下跳过（PostgreSQL 草稿由 `pg/draft.spec.ts` 覆盖）。
+7. 长页锚点滚动：D68 设计时长最多 450ms，GitHub 运行器的长帧使实测到 526–540ms → 本地仍按 500ms，CI 上按 650ms。
+8. 主题截图（AC-THEME-01）：D75 改了画法，用 `npm run test:slow -- … --update-snapshots` 重新生成 Linux 基线。

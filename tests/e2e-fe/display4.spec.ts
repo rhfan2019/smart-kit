@@ -67,7 +67,9 @@ async function openFeApp(page: Page, app: string) {
 }
 
 async function snapshot(browser: Browser, side: Side, fe: string, sk: string, extra?: (page: Page) => Promise<unknown>): Promise<{ snap: Snapshot; extra: unknown }> {
-  const context = await browser.newContext();
+  // the 14 columns at FE's widths (D56, D57) are wider than 3200px: the grid would leave the last ones out of the DOM
+  // (column virtualization), FE's table reports them through its API
+  const context = await browser.newContext({ viewport: { width: 4000, height: 1100 } });
   const page = await context.newPage();
   try {
     expect((await page.request.post(`${MOCK}/test/reset`)).ok()).toBeTruthy();

@@ -1,6 +1,6 @@
 /** Phase 2 · List Report (docs/13 §1–3): Components and Actions figures, behaviour rules. */
 import { expect, test, type Page } from '@playwright/test';
-import { clearFilter, columnTexts, evidence, filterInput, mainScroll, showFilters, open, recordOData, resetServer, table, waitForRows, PURCHASING } from './helpers';
+import { clearFilter, columnTexts, evidence, filterInput, mainScroll, ON_PG, showFilters, open, recordOData, resetServer, table, waitForRows, PURCHASING } from './helpers';
 
 test.beforeEach(async ({ page }) => resetServer(page));
 
@@ -387,6 +387,7 @@ test('P2-LR-13 cross navigation: the supplier is a link that opens a quick view'
 });
 
 test('P2-LR-17 draft list: editing status filter and draft markers on rows', async ({ page }) => {
+  test.skip(ON_PG, "the other user's draft is seeded only by the test service (PostgreSQL drafts: pg/draft.spec.ts)");
   const rec = recordOData(page);
   await open(page, '/po-draft?table=responsive');
   await showFilters(page);

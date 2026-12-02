@@ -200,7 +200,8 @@ async function readSkChart(page: Page): Promise<{ structure: Structure; text: Te
     return {
       type: view.querySelector('[data-sk-chart]')?.getAttribute('data-sk-chart') ?? '',
       header: (view.querySelector('[data-sk-table-title]')?.textContent ?? '').trim(),
-      table: Boolean(document.querySelector('[data-sk-table]')),
+      // a visible table: the tables of the views opened before stay, hidden (D70, MultipleModeControl)
+      table: [...document.querySelectorAll('[data-sk-table]')].some((t) => t.checkVisibility()),
       message: (() => { const invalid = view.querySelector('[data-sk-chart-invalid]'); return invalid ? [...invalid.children].map((c) => (c.textContent ?? '').trim()).join(' ') : ''; })(),
       dims: split(view.getAttribute('data-sk-chart-dimensions')),
       measures: split(view.getAttribute('data-sk-chart-measures')),

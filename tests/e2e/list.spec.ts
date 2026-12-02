@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clearFilter, columnTexts, filterInput, open, recordOData, resetServer, showFilters, table, titleCount, waitForRows, PURCHASING } from './helpers';
+import { clearFilter, columnTexts, filterInput, ON_PG, open, recordOData, resetServer, showFilters, table, titleCount, waitForRows, PURCHASING } from './helpers';
 
 /** The demo list in manual update mode ("Go"); the template default is live update (LR Filters). */
 const MANUAL = '/po?mode=manual';
@@ -338,6 +338,7 @@ test.describe('list report: purchase orders', () => {
   });
 
   test('AC-LR-14 the initial focus does not open the field\'s suggestions (FE _focusSilent)', async ({ page }) => {
+    test.skip(ON_PG, 'the supplier contacts exist only in the test service');
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, '/contacts');
     const input = filterInput(page, 'ContactID');
