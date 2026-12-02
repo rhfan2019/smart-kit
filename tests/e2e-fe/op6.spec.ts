@@ -236,7 +236,7 @@ async function readSk(page: Page): Promise<Read> {
       }
     }
     const facetsEl = document.querySelector('.sk-object-header__facets');
-    const facets = visible(facetsEl) ? [...facetsEl!.querySelectorAll(':scope > [data-sk-facet]')].filter(visible).map((f) => f.getAttribute('data-sk-facet')!) : [];
+    const facets = visible(facetsEl) ? [...facetsEl!.querySelectorAll(':scope > [data-sk-facet], :scope > [data-sk-header-cards] > [data-sk-facet]')].filter(visible).map((f) => f.getAttribute('data-sk-facet')!) : [];
     const btn = (b: Element) => `${(b.textContent ?? '').replace('▾', '').trim()}${(b as HTMLButtonElement).disabled ? ' [disabled]' : ''}`;
     const header = [...document.querySelectorAll('.sk-dynamic-page__actions button, [data-sk-heading-actions] button, .sk-dynamic-page-title__actions button')]
       .filter((b) => visible(b) && !b.closest('[data-sk-footer]')).map(btn).filter((t) => t && t !== 'Share');

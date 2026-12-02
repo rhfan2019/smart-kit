@@ -209,6 +209,8 @@ interface Scenario {
   /** Something read after the interaction, compared as is (tokens, value help columns). */
   extra?: Extra;
   noRows?: boolean;
+  /** Fixed current time of both pages (relative dates). */
+  today?: string;
 }
 
 const VH_SEARCH = '4500002573';
@@ -228,6 +230,8 @@ const SCENARIOS: Scenario[] = [
     overlay: NONE,
     act: { fe: (page) => feDate(page, 'OrderDate', 'Last 2 weeks'), sk: (page) => skRelativeDate(page, 'OrderDate', 'LASTWEEKS', 2) },
     noRows: true,
+    // the test data ends in November 2026: "today" is fixed in it
+    today: '2026-11-20T10:00:00',
   },
   // HiddenFilter / Hidden fields with a default condition stay hidden, the conditions still filter
   { name: 'filter4-hidden-defaults', overlay: HIDDEN_DEFAULTS, noRows: true },
@@ -275,6 +279,7 @@ const SCENARIOS: Scenario[] = [
 async function snapshot(browser: Browser, s: Scenario, side: 'fe' | 'sk'): Promise<Snapshot & { extra?: unknown }> {
   const context = await browser.newContext();
   const page = await context.newPage();
+  if (s.today) await page.clock.setFixedTime(new Date(s.today));
   try {
     if (process.env.FILTER4_DEBUG) page.on('console', (m) => { if (m.type() === 'error') console.log(`[${side}] ${m.text().slice(0, 400)}`); });
     await overlay(page, s.overlay);

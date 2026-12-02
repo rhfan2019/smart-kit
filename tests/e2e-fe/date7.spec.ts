@@ -68,6 +68,8 @@ async function skOffer(page: Page, path: string): Promise<Offer> {
 
 /** Day 2 of the current month: the smart-kit date picker opens on the current month. */
 const DAY = 2;
+// the test data ends in November 2026: both pages pick the day in that month (the calendar opens on the current month)
+const TODAY = new Date('2026-11-20T10:00:00');
 
 /** FE: types a date into the date filter field (one EQ condition; the filter bar is in live mode). */
 async function feTypeDate(page: Page, propertyKey: string) {
@@ -77,7 +79,7 @@ async function feTypeDate(page: Page, propertyKey: string) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return R.filter((e: any) => e.isA('sap.ui.mdc.FilterField') && e.getPropertyKey?.() === key)[0]?.getId();
   }, propertyKey);
-  const now = new Date();
+  const now = TODAY;
   const text = new Date(now.getFullYear(), now.getMonth(), DAY).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   const input = page.locator(`[id="${id}"] input`).first();
   await input.click();
@@ -100,6 +102,7 @@ async function skPickDate(page: Page, path: string) {
 async function snapshot(browser: Browser, side: 'fe' | 'sk', act?: (page: Page) => Promise<void>): Promise<Snapshot & { offers: Record<string, Offer> }> {
   const context = await browser.newContext();
   const page = await context.newPage();
+  await page.clock.setFixedTime(TODAY);
   try {
     if (process.env.DATE7_DEBUG) page.on('console', (m) => { if (m.type() === 'error') console.log(`[${side}] ${m.text().slice(0, 400)}`); });
     await overlay(page, UNRESTRICTED);

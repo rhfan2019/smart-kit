@@ -427,6 +427,8 @@ test('P2-LR-02 views by order type from local annotations (overlay): tabs with c
 
 test('AC-LR-05 date range: two clicks pick a range; the field shows formatted dates in both languages', async ({ page }) => {
   for (const [lang, re] of [['en', /^Nov 2, 2026 – Nov 13, 2026$/], ['zh', /^2026年11月2日 – 2026年11月13日$/]] as const) {
+    // the calendar opens on the current month: the test's "today" is fixed in November 2026
+    await page.clock.setFixedTime(new Date('2026-11-15T10:00:00'));
     const rec = recordOData(page);
     await open(page, '/po', { lang });
     await showFilters(page);
