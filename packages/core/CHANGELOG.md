@@ -1,5 +1,20 @@
 # @rhfan2019/smart-kit-core
 
+## 0.6.0
+
+### Minor Changes
+
+- cdf0501: Drafts checked against SAP RAP and SAPUI5 documentation (D62): Edit refuses PreserveChanges=true while a draft exists (the client then edits the user's own draft, or asks before overwriting another user's unsaved changes, `DraftUnsavedChangesError`); Prepare reports the checks of saving as messages; Resume and Activate check the total ETag; bound actions on an object another user holds locked are refused; drafts expire after `lifetimeDays` (28). The client calls the draft root's DiscardAction and ResumeAction (`DraftModel.resumeAction`). SideEffects: no targets refresh the entity, a TriggerAction alone is only invoked, SourceEntitiesInserted/Updated/Deleted are read.
+- 9dca9f7: Filter fields through a collection navigation, as Fiori elements 1.154 (D73): `UI.SelectionFields` `_ProcessUses/ProcessCode` filters with `_ProcessUses/any(L1:L1/ProcessCode eq 'P2P' or L1/ProcessCode eq 'P2M')` (includes) and `_ProcessUses/all(L1:not (…))` (excludes); core `conditionPath`, `lambdaPath`, `matchesAny`; `MemoryProvider` filters by "any target row"; "Adapt Filters" offers SelectionFields through navigations; `setSelectionVariant` reads FE's `nav*/prop` names. Server tests for the lambdas FE writes.
+- b7fa525: Common.SideEffects while a draft is edited, as sap.fe.core requests them (D61): the targets are read again after a field change (immediately for the only source property or a source entity, on leaving the field group otherwise), after sub-table rows are created or deleted (SourceEntities), with TriggerAction first; draft cells take only the ETag of a PATCH response ($$patchWithoutSideEffects). smart-kit-server gets drafts after SAP RAP (`draft` option, ADR-035): a draft table per entity (`draftTablesSql()`), operation codes, the exclusive lock and its optimistic phase, the total ETag, the actions Edit, Activate, Discard, Resume and Prepare; `beforeCreate` / `beforeUpdate` run on draft changes (`e.draft`), `e.change` changes another entity of the same draft.
+- b732d14: Object page sub-tables are editable in edit mode (D60, FE MdcTableTemplate): the properties a row can change are inputs in their cells; direct save keeps the changes until Save, a draft sends them at once. Inline creation adds an empty editable row to the table (FE EditFlow createDialogInlineDocument) instead of a form above it, and Save checks the mandatory cells of new rows. smart-kit-core: `PendingChanges.addValidator`, `PendingChanges.validate`.
+- ced7ecb: Direct save: sub-table creations, deletions and mass edits made while editing an object are kept until Save and sent after the object's PATCH in one change set; Cancel drops them (FE sticky session, D55). smart-kit-core: `PendingChanges`, `EditSession.pending`, `TRANSIENT`, `TRANSIENT_ID`.
+- 7f642a9: Fixes from web-app-template's backlog (D53). smart-kit-core: `UI.Hidden` as a dynamic expression (`$Eq`, `$Ne`, `$Gt`…, `$Not`, `$And`, `$Or`, `$If`, `$Null`) is evaluated per row (`hiddenExpression`, `isHiddenFor`, `ExpressionModel`) and its paths are selected; a direct save without changes sends no request. smart-kit: a chosen value help suggestion is committed once and keeps its text; smart-kit's queries are not retried on the host's QueryClient, so a failed list shows its error at once; inline row actions hidden by `UI.Hidden`; empty read-only form values show "–"; Share hidden in create mode; empty sub-tables say "There are no entries yet" inside the table; dates right-aligned and column headers aligned like their cells; the initial row focus shows its ring only after keyboard input.
+
+### Patch Changes
+
+- 9dca9f7: Object page sub-tables read in the order of their presentation (D74): a facet `_Nav/@UI.LineItem#Q` uses the `UI.PresentationVariant#Q` of the target type, a facet `_Nav/@UI.PresentationVariant#Q` its `LineItem` visualization and `SortOrder`; the sub-table gets the facet's annotation path as `metaPath` (`annotationPath` of the table content).
+
 ## 0.5.0
 
 ### Minor Changes
