@@ -159,6 +159,22 @@ export function splitPreview(groups: FormGroupModel[]): { preview: FormGroupMode
   return { preview: groups.filter((g) => g.partOfPreview !== false), more: groups.filter((g) => g.partOfPreview === false) };
 }
 
+/** D75: the data point facets that follow each other share one row of small cards; the other facets keep their place. */
+function headerFacetRows(facets: { key: string; node: ReactNode; card?: boolean }[]): ReactNode[] {
+  const out: ReactNode[] = [];
+  let cards: { key: string; node: ReactNode }[] = [];
+  const flush = () => {
+    if (cards.length) out.push(<div key={`cards:${cards[0]!.key}`} className="sk-object-header__cards" data-sk-header-cards>{cards.map((c) => c.node)}</div>);
+    cards = [];
+  };
+  for (const f of facets) {
+    if (f.card) cards.push(f);
+    else { flush(); out.push(f.node); }
+  }
+  flush();
+  return out;
+}
+
 /**
  * The form of the editable header section (FE createEditableHeaderSection): the title and the description
  * (HeaderInfo) and the fields of the header facets that are forms, data points or contacts, editable or not;
@@ -944,8 +960,8 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
 
   // Header facets: annotation facets and custom facets (`content › header › facets`) by position.
   const customHeaderFacets = header?.facets;
-  const headerFacets = useMemo(() => insertByPosition<{ key: string; node: ReactNode; custom?: ManifestHeaderFacet }, ManifestHeaderFacet>(
-    ui.headerFacets.map((f) => ({ key: f.id, node: <HeaderFacet key={f.id} facet={f} typeName={typeName} service={p.service} row={data} path={readPath || undefined} /> })),
+  const headerFacets = useMemo(() => insertByPosition<{ key: string; node: ReactNode; custom?: ManifestHeaderFacet; card?: boolean }, ManifestHeaderFacet>(
+    ui.headerFacets.map((f) => ({ key: f.id, card: f.kind === 'dataPoint', node: <HeaderFacet key={f.id} facet={f} typeName={typeName} service={p.service} row={data} path={readPath || undefined} /> })),
     customHeaderFacets,
     (key, f) => (evaluate(f.visible, data) ? {
       key,
@@ -1316,7 +1332,7 @@ function ObjectPageInner(p: $ObjectPageSettings & { registerNavigate(fn: (m: Mes
         headerMessage={errorStrip ?? message}
         headerContent={headerVisible && (largeAvatar || headerFacets.length) ? <>
           {largeAvatar ? <div className="sk-object-header__avatar">{largeAvatar}</div> : null}
-          <div className="sk-object-header__facets">{headerFacets.map((f) => f.node)}</div>
+          <div className="sk-object-header__facets">{headerFacetRows(headerFacets)}</div>
         </> : undefined}
         showHeaderContent={showHeaderContent}
         sections={obj.error && !creating ? [] : sections}

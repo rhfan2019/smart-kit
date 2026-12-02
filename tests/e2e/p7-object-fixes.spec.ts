@@ -84,7 +84,8 @@ const blocks = (page: Page) => page.locator('[data-sk-subsection="Custom::Timeli
 const form = (scope: Locator) => scope.locator('.sk-form').first().evaluate((el) => {
   const cs = getComputedStyle(el);
   const grid = el.querySelector<HTMLElement>('.sk-form__grid')!;
-  return { width: el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), columns: Number(getComputedStyle(grid).getPropertyValue('--sk-form-cols')) };
+  // the grid's tracks (a two-container form: the containers go into the columns)
+  return { width: el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), columns: getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length };
 });
 const step = (width: number, counts: [number, number, number, number]) => (width < 600 ? counts[0] : width < 1024 ? counts[1] : width < 1440 ? counts[2] : counts[3]);
 
@@ -107,16 +108,16 @@ test('blocks of a sub-section adapt in steps by the width of the sub-section: 1,
   expect(await w('two')).toBeGreaterThan((await w('one')) * 1.8);
 });
 
-test('forms adapt by the width of the form, not of the window: 1 column, then 3, 4, 6 (sap.fe.macros.Form ColumnLayout columnsM / L / XL)', async ({ page }) => {
+test('display forms adapt by the width of the form, not of the window: one column, two from 1024px (D75)', async ({ page }) => {
   await open(page, orderPath('4500000001'));
   const main = page.locator('#demo-main');
   const seen = new Set<number>();
   for (const width of [560, 800, 1280, 1700]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect.poll(async () => { const f = await form(main); return f.columns === step(f.width, [1, 3, 4, 6]); }).toBe(true);
+    await expect.poll(async () => { const f = await form(main); return f.columns === step(f.width, [1, 1, 2, 2]); }).toBe(true);
     seen.add((await form(main)).columns);
   }
-  expect([...seen].sort()).toEqual([1, 3, 4, 6]);
+  expect([...seen].sort()).toEqual([1, 2]);
   // in a column of a flexible column layout the window is wide, the form is not: the columns follow the form
   await page.setViewportSize({ width: 1700, height: 900 });
   await open(page, `/fcl?object=${encodeURIComponent("PurchaseOrders('4500000001')")}`);
@@ -124,8 +125,7 @@ test('forms adapt by the width of the form, not of the window: 1 column, then 3,
   await expect(column.locator('.sk-form').first()).toBeVisible();
   const f = await form(column);
   expect(f.width).toBeLessThan(1440);
-  expect(f.columns).toBe(step(f.width, [1, 3, 4, 6]));
-  expect(f.columns).toBeLessThan(6);
+  expect(f.columns).toBe(step(f.width, [1, 1, 2, 2]));
 });
 
 /** Background colour, border width and box of an element. */

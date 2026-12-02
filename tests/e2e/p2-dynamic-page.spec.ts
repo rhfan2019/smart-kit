@@ -32,7 +32,7 @@ test('P2-DPI-01 P2-DPI-02 P2-DPC-01a P2-DPC-01b P2-DPC-02 P2-DPC-03 P2-DPC-05 P2
   await evidence(page, 'P2-LRC-01');
 });
 
-test('P2-DPH-02 P2-DPC-06a P2-DPC-06b P2-LRC-06a P2-LRC-06b header features on the bottom border, also with data loaded', async ({ page }) => {
+test('P2-DPH-02 P2-DPC-06a P2-DPC-06b P2-LRC-06a P2-LRC-06b header features at the end of the title bar (D75), also with data loaded', async ({ page }) => {
   await open(page, '/po');
   await waitForRows(page, 'PurchaseOrders');
   await expect(page.locator('.sk-dynamic-page__header')).toBeVisible(); // expanded on start (D63)
@@ -40,14 +40,15 @@ test('P2-DPH-02 P2-DPC-06a P2-DPC-06b P2-LRC-06a P2-LRC-06b header features on t
   const pin = page.locator('[data-sk-header-pin]');
   await expect(toggle).toBeVisible();
   await expect(pin).toBeVisible();
-  // both icon buttons sit centred on the bottom border of the header content
+  // D75: both icon buttons sit at the end of the title bar, after the actions, above the header content
   const header = await box(page, '.sk-dynamic-page__header');
+  const actions = await box(page, '[data-sk-global-actions]');
   const t = await box(page, '[data-sk-header-toggle]');
   const p = await box(page, '[data-sk-header-pin]');
-  expect(Math.abs(t.y + t.h / 2 - header.bottom)).toBeLessThanOrEqual(2);
-  expect(Math.abs(p.y + p.h / 2 - header.bottom)).toBeLessThanOrEqual(2);
-  const page1 = await box(page, '.sk-dynamic-page');
-  expect(Math.abs((t.x + p.right) / 2 - (page1.x + page1.w / 2))).toBeLessThan(40);
+  expect(t.y + t.h).toBeLessThanOrEqual(header.y + 1);
+  expect(p.y + p.h).toBeLessThanOrEqual(header.y + 1);
+  expect(t.x).toBeGreaterThanOrEqual(actions.right - 1);
+  expect(p.x).toBeGreaterThan(t.x);
   await expect(toggle).toHaveAttribute('aria-label', 'Collapse Header');
   await expect(pin).toHaveAttribute('aria-pressed', 'false');
   await evidence(page, 'P2-LRC-06a', page.locator('.sk-dynamic-page__sticky'));

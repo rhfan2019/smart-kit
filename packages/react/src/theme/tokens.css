@@ -168,6 +168,8 @@
   --sk-size-image-large: 480px;
   --sk-size-image-large-height: 70vh;
   --sk-size-facet-text: 320px;
+  --sk-size-form-label: 160px;
+  --sk-size-form-lead: 62ch;
   --sk-size-icon: 16px;
   --sk-size-border: 1px;
   --sk-size-accent-line: 3px;
@@ -558,8 +560,28 @@
   --sk-table-row-hover-bg: var(--sk-color-hover);
   --sk-anchor-active-color: var(--sk-color-accent);
   --sk-page-header-bg: var(--sk-color-surface);
-  --sk-facet-kpi-size: var(--sk-text-kpi);
+  /* header key values as small cards in one row: 24px number over a 12px label (D75) */
+  --sk-facet-kpi-size: var(--sk-font-size-6);
+  --sk-facet-kpi-weight: var(--sk-font-weight-bold);
+  --sk-facet-card-bg: var(--sk-color-surface);
+  --sk-facet-card-border: var(--sk-color-border);
+  --sk-facet-card-radius: var(--sk-radius-control);
+  --sk-facet-card-padding: var(--sk-space-4) var(--sk-space-5);
+  --sk-facet-card-min-width: var(--sk-size-column-min);
   --sk-filterbar-gap: var(--sk-space-field);
+  /* a value with a criticality is a small coloured tag (D75); the bar of a progress data point in a table is thin */
+  --sk-status-tag-radius: var(--sk-radius-4);
+  --sk-status-tag-padding: var(--sk-space-1) var(--sk-space-3);
+  --sk-status-tag-size: var(--sk-text-small);
+  --sk-table-progress-height: var(--sk-space-2);
+  /* display forms (D75): label left and value right in rows divided by lines, in one column, two from 1024px; a field
+     with UI.Importance High is the section's lead paragraph */
+  --sk-form-label-width: var(--sk-size-form-label);
+  --sk-form-row-padding: var(--sk-space-4);
+  --sk-form-row-border: var(--sk-color-border);
+  --sk-form-pair-cols-l: 2;
+  --sk-form-lead-size: var(--sk-font-size-4);
+  --sk-form-lead-width: var(--sk-size-form-lead);
   /* flexible column layout separator (S23) and the day count of relative dates (S6) */
   --sk-fcl-separator-width: var(--sk-space-5);
   --sk-fcl-separator-bg: var(--sk-color-page);

@@ -12,7 +12,8 @@
  *   screens or when the header would take more than 60% of the viewport;
  * - keyboard: the header expands when the keyboard focus enters it and collapses when the focus leaves it for the page
  *   content (unless pinned).
- * The expand/collapse and pin buttons sit centred on the bottom border of the header.
+ * The expand/collapse and pin buttons sit at the end of the title bar, after the actions (D75: not on the bottom border
+ * of the header, where they covered the line between header and content); the header ends with a plain line.
  */
 import { ActionIcon, Button, Tooltip } from '@mantine/core';
 import { ChevronDown, ChevronUp, Pin, PinOff } from 'lucide-react';
@@ -169,6 +170,8 @@ interface TitleState {
   hasHeader: boolean;
   expanded: boolean;
   filterToggle: boolean;
+  /** The expand/collapse and pin buttons, at the end of the title bar (D75). */
+  headerButtons?: ReactNode;
   toggle(): void;
   onTitleClick(e: React.MouseEvent): void;
 }
@@ -223,6 +226,7 @@ export function DynamicPageTitle(p: $DynamicPageTitleSettings) {
         </div>
         {p.content ? <div className="sk-dynamic-page__key-info" data-sk-key-info style={{ flexShrink: shrinkContent }}>{p.content}</div> : null}
         {actions}
+        {s.headerButtons}
         {layout && s.wide ? <><span className="sk-dynamic-page__divider" aria-hidden />{layout}</> : null}
       </div>
       {s.message ? <div className="sk-dynamic-page__message">{s.message}</div> : null}
@@ -474,14 +478,13 @@ export function DynamicPage(p: $DynamicPageSettings) {
     return () => { root.removeEventListener('focusin', onFocusIn); root.removeEventListener('focusout', onFocusOut); document.removeEventListener('keydown', onKey); };
   }, []); // reads the latest state through refs
 
-  const features = hasHeader && !p.filterToggle ? (
-    <div className="sk-dynamic-page__features" data-sk-header-region>
-      <div className="sk-dynamic-page__features-buttons">
+  // D75: the buttons sit at the end of the title bar; the header ends with a plain line (`features`).
+  const headerButtons = hasHeader && !p.filterToggle && !summaryLine ? (
+    <div className="sk-dynamic-page__features-buttons" data-sk-header-buttons>
       <Tooltip label={collapsed ? t('page.expandHeader') : t('page.collapseHeader')}>
         <ActionIcon
-          variant="default"
+          variant="subtle"
           size="md"
-          radius="xl"
           aria-label={collapsed ? t('page.expandHeader') : t('page.collapseHeader')}
           aria-expanded={!collapsed}
           onClick={toggle}
@@ -492,16 +495,16 @@ export function DynamicPage(p: $DynamicPageSettings) {
       </Tooltip>
       {pinnable && !collapsed ? (
         <Tooltip label={pinned ? t('page.unpinHeader') : t('page.pinHeader')}>
-          <ActionIcon variant={pinned ? 'filled' : 'default'} size="md" radius="xl" aria-label={pinned ? t('page.unpinHeader') : t('page.pinHeader')} aria-pressed={pinned} onClick={() => setPinned(!pinned)} data-sk-header-pin>
+          <ActionIcon variant={pinned ? 'light' : 'subtle'} size="md" aria-label={pinned ? t('page.unpinHeader') : t('page.pinHeader')} aria-pressed={pinned} onClick={() => setPinned(!pinned)} data-sk-header-pin>
             {pinned ? <PinOff className="sk-icon" /> : <Pin className="sk-icon" />}
           </ActionIcon>
         </Tooltip>
       ) : null}
-      </div>
     </div>
   ) : null;
+  const features = hasHeader && !p.filterToggle ? <div className="sk-dynamic-page__features" aria-hidden /> : null;
 
-  const titleState: TitleState = { message: summaryLine ? undefined : p.titleMessage, collapsed, summaryLine, wide, hasHeader, expanded, filterToggle: Boolean(p.filterToggle), toggle, onTitleClick };
+  const titleState: TitleState = { message: summaryLine ? undefined : p.titleMessage, collapsed, summaryLine, wide, hasHeader, expanded, filterToggle: Boolean(p.filterToggle), headerButtons, toggle, onTitleClick };
   const titleArea = (
     <TitleCtx.Provider value={titleState}>
       {p.title}

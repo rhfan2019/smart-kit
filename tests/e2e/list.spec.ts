@@ -240,17 +240,17 @@ test.describe('list report: purchase orders', () => {
     await expect(page).toHaveURL(/object\?path=PurchaseOrders/);
   });
 
-  test('AC-LR-13 header: expand/collapse and pin on the header border; the header snaps when the table scrolls; title click', async ({ page }) => {
+  test('AC-LR-13 header: expand/collapse and pin at the end of the title bar (D75); the header snaps when the table scrolls; title click', async ({ page }) => {
     await open(page, MANUAL);
     const t = await waitForRows(page, 'PurchaseOrders');
     const header = page.locator('.sk-dynamic-page__header');
     await expect(header).toBeVisible(); // a query ran on start: still expanded on a desktop (D63)
     await expect(page.getByRole('button', { name: 'Show Filters' })).toHaveCount(0);
-    // the buttons sit centred on the bottom border of the header
-    const box = await page.locator('.sk-dynamic-page__features-buttons').boundingBox();
+    // D75: the buttons sit at the end of the title bar, above the line that ends the header
+    const box = await page.locator('.sk-dynamic-page__title .sk-dynamic-page__features-buttons').boundingBox();
     const line = await page.locator('.sk-dynamic-page__features').boundingBox();
-    expect(Math.abs(box!.y + box!.height / 2 - line!.y)).toBeLessThan(2);
-    expect(Math.abs(box!.x + box!.width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(40);
+    expect(box!.y + box!.height).toBeLessThan(line!.y);
+    expect(box!.x + box!.width / 2).toBeGreaterThan(page.viewportSize()!.width / 2);
     await expect(page.locator('[data-sk-header-pin]')).toBeVisible();
     // scrolling the table down collapses the header, back to the top expands it
     const scroller = t.locator('.ag-grid-viewport');

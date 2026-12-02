@@ -1355,3 +1355,20 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 4. 子表是单独的请求（以父对象为来源读导航），不经对象请求的 `$expand`，所以 `$orderby` 直接写在子表请求上。
 
 **测试**：react `d74-subtable-sort.test.tsx`（两种 Target：请求带 `$orderby=SortKey`，行序 P2P、P2M、O2C）。
+
+## D75 对象页和列表页换画法：页头按钮进标题栏、关键数字成卡片、显示表单成描述表、状态成标签（2026-12-01）
+
+**起因**：inspire-eps-ontology 的用户觉得页面“缺少层次感”：页头两个圆钮压在分隔线上，每个字段都是“小灰标签在上、值在下”竖排，关键数字是“带冒号的小字 + 超大细数字”。用户认可的示意图在消费方 `apps/web/.runtime/page-design/ontology-restyle/index.html`。规矩不动：**不新增注解写法、不改注解含义**，只改渲染和样式；所有取值走 `--sk-*` 令牌。
+
+**决定**（smart-kit 的默认画法，不另设开关）：
+1. 页头展开/收起和固定按钮（`data-sk-header-toggle`、`data-sk-header-pin`）放在标题栏末尾、动作之后（`.sk-dynamic-page__features-buttons` 在标题行里），安静的图标按钮；页头底下只剩一条线（`.sk-dynamic-page__features`）。行为照旧（snap on click、pin、键盘、60% 规则）。偏离 UI5“按钮压在页头下边线正中”的画法。
+2. 对象页页头：相邻的 DataPoint 页头 Facet（数字、进度、评分）归成一排小卡片（`.sk-object-header__cards`：一排不拆开，放得下就和其他 Facet 同排，放不下整排换行并占满宽度；手机上卡片才各自换行）：上面 12px 灰色标签，下面 24px 半粗数字（`--sk-facet-kpi-size` 默认改为 `--sk-font-size-6`，新增 `--sk-facet-kpi-weight`、`--sk-facet-card-*`）。页头表单 Facet 的标签不再带冒号。
+3. 显示状态的表单（`Form`，`data-mode="display"`）在容器 ≥ 600px 时是描述表：左标签（`--sk-form-label-width`）右值、行间细线；≥ 1024px 时单组表单排两列（`--sk-form-pair-cols-l`），多组时最多两组并排。字段的 `UI.Importance` 为 High 时排在最前、隐去可见标签（读屏仍读）、字号放大（`--sk-form-lead-size`）作导语。编辑状态不变（标签在上，ColumnLayout 列数）。
+4. 带 Criticality 的字段值画成彩色小标签（状态的 wash 底色，等同 inverted ObjectStatus；`--sk-status-tag-*`）；表格里 Progress 数据点的条变细（`--sk-table-progress-height`）。
+5. 列表页：没有筛选时，收起的页头不再显示“未设置筛选”（文字保留给读屏）；视图名后的下拉箭头用浅色。
+6. 样式包预算 31 → 32 KB（`scripts/check-size.mjs`）。
+
+**消费方要知道的**：导语和表格细条只在注解里本来就有时才出现——字段组里的 DataField 要有 `UI.Importance` High；表格列要是指向 `UI.DataPoint`（`Visualization` 为 Progress）的 `DataFieldForAnnotation`。本体建模的注解目前两者都没有，所以这两项在该页看不到。
+
+**测试**：e2e 里断言“按钮压线居中”的用例（AC-LR-13、AC-OP-02、P2-DPH-02）改为断言按钮在标题栏内、在动作之后、在页头那条线之上；AC-OP-11 的键盘用例从页头内容的最后一个元素 Tab 出去；AC-OP-05 和 p7“表单随宽度分列”改为描述表的列数（1、1、2、2）和标签位置（< 600px 在上，其余在左）；AC-OP-01 的 Facet 计数包括卡片排里的；AC-OP-03（页签切换时页签栏不动）原来在对象数据到达前就量位置，改为等页头内容齐了再量。
+`p2-list` AC-LR-05（日期范围）在改动前就失败：用例写死 2026 年 11 月，日历打开的是当月（12 月），与本条无关。

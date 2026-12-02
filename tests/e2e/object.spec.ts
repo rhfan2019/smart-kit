@@ -20,7 +20,7 @@ test('AC-OP-01 header: title, subtitle, avatar, facets, snap on scroll, pin, col
   await expect(page.locator('.sk-dynamic-page__heading')).toHaveText(PO);
   await expect(page.locator('.sk-dynamic-page__subheading')).not.toBeEmpty();
   await expect(page.locator('.sk-object-header__avatar img')).toBeVisible();
-  await expect(page.locator('.sk-object-header__facets > .sk-facet')).toHaveCount(7); // phase 2 added budget, delivery radial and notes
+  await expect(page.locator('.sk-object-header__facets > .sk-facet, .sk-object-header__cards > .sk-facet')).toHaveCount(7); // phase 2 added budget, delivery radial and notes
   await expect(page.locator('.sk-facet--form .sk-facet__pair')).toHaveCount(4);
   await expect(page.locator('.sk-facet--kpi .sk-facet__kpi-value')).toHaveText(/^\d{1,3}(,\d{3})*\.\d{2}$/);
   await expect(page.locator('.sk-facet--progress [role="progressbar"]')).toBeVisible();
@@ -87,18 +87,22 @@ test.describe('with smooth scrolling (no reduced motion)', () => {
       await expect.poll(() => sectionTop(id), { timeout: 3000 }).toBeLessThan(40);
       await expect.poll(() => sectionTop(id), { timeout: 3000 }).toBeGreaterThan(-4);
     }
-    // the header buttons sit centred on the line between header and anchor bar (once the scroll to the top has ended)
+    // D75: the header buttons stay in the title bar, above the line between header and anchor bar (once the scroll to
+    // the top has ended)
     await expect.poll(async () => {
-      const box = await page.locator('.sk-dynamic-page__features-buttons').boundingBox();
+      const box = await page.locator('.sk-dynamic-page__title .sk-dynamic-page__features-buttons').boundingBox();
       const line = await page.locator('.sk-dynamic-page__features').boundingBox();
-      return Math.abs(box!.y + box!.height / 2 - line!.y);
-    }).toBeLessThan(2);
+      return line!.y - (box!.y + box!.height);
+    }).toBeGreaterThan(0);
   });
 });
 
 test('AC-OP-03 purchase orders use tab navigation: one section, the tab bar stays in place', async ({ page }) => {
   await open(page, poPath(PO, '')); // default of the demo: an order has up to 150 items (OP Tables)
   await expect(page.locator('[data-sk-section]')).toHaveCount(1);
+  // measure once the object has arrived (its header content is then complete)
+  await expect(page.locator('.sk-object-header__avatar')).toBeVisible();
+  await expect(page.locator('.sk-facet--kpi .sk-facet__kpi-value')).not.toBeEmpty();
   // FE 1.154: the tab text is the section title, without a count (stage 6, docs/29c E)
   await expect(page.locator('[data-sk-anchor="Items"]')).toHaveText('Items');
   const top = await navTop(page);
@@ -172,7 +176,8 @@ test('AC-OP-11 header: title click, collapse releases the pin, no pin for a tall
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator('[data-sk-header-pin]')).toHaveCount(1);
   // keyboard: leaving the header for the content collapses it; entering it expands it
-  await page.locator('[data-sk-header-pin]').focus();
+  // D75: the pin is in the title bar; the last element of the header content leads to the page content
+  await page.locator('.sk-object-header').locator('a[href], button').last().focus();
   await page.keyboard.press('Tab');
   await expect(header).toHaveCount(0);
   await page.keyboard.press('Shift+Tab');
@@ -205,20 +210,23 @@ test('AC-OP-04 title de-duplication (four cases)', async ({ page }) => {
   await expect(page.locator('[data-sk-section="ContactActivity"] .sk-subsection__title')).toHaveCount(2);
 });
 
-test('AC-OP-05 form columns follow the content width; labels on top', async ({ page }) => {
+test('AC-OP-05 display forms are description lists by the content width: two containers side by side from 1024px, labels left from 600px (D75)', async ({ page }) => {
   const columns = async () => {
     // the form of General Information has two containers (FE ColumnLayout: the containers go into the columns), so the
     // columns are counted as the grid's tracks (stage 6)
     return page.locator('[data-sk-subsection="GeneralInformation"] .sk-form__grid').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').filter(Boolean).length);
   };
-  for (const [width, expected] of [[1700, 6], [1250, 4], [850, 3], [500, 1]] as const) {
+  const firstField = async () => {
+    const label = (await page.locator('[data-sk-subsection="GeneralInformation"] .sk-form__label').first().boundingBox())!;
+    const value = (await page.locator('[data-sk-subsection="GeneralInformation"] .sk-form__value').first().boundingBox())!;
+    return label.x + label.width <= value.x ? 'left' : label.y + label.height <= value.y + 1 ? 'top' : 'other';
+  };
+  for (const [width, expected, labels] of [[1700, 2, 'left'], [1250, 2, 'left'], [850, 1, 'left'], [500, 1, 'top']] as const) {
     await page.setViewportSize({ width, height: 900 });
     await open(page, poPath());
     await expect.poll(columns, { message: `width ${width}` }).toBe(expected);
+    await expect.poll(firstField, { message: `labels at ${width}` }).toBe(labels);
   }
-  const label = await page.locator('.sk-form__label').first().boundingBox();
-  const value = await page.locator('.sk-form__value').first().boundingBox();
-  expect(label!.y).toBeLessThan(value!.y);
 });
 
 test('AC-OP-06 Show More / Show Less', async ({ page }) => {

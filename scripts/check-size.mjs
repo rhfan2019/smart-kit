@@ -162,7 +162,7 @@ for (const name of moduleNames) {
 // P5: one stylesheet for all components (styles.css imports tokens.css). 13 → 16 KB with the cards (ADR-028, about 4 KB).
 const css = ['styles.css', 'tokens.css'].reduce((n, f) => n + gzipSync(readFileSync(join(REACT_DIST, f))).length, 0) / 1024;
 // 16 → 17 KB: data-sk-theme selectors beside the former data-theme ones (S7), FCL separator, relative dates (S6, S23)
-report('@rhfan2019/smart-kit/styles.css (with tokens.css)', css, 31); // 30 → 31 (D65, D67): the section card, the object page rebind // 29 → 30 (0.5.0, D51): block grid steps, hidden first section title // 27 → 29: page controls of stage 2 (title toolbar, anchor bar, micro chart sizes) // 17 → 27 with the controls (docs/26, about 8 KB) and the tree table
+report('@rhfan2019/smart-kit/styles.css (with tokens.css)', css, 32); // 31 → 32 (D75): cards, description-list forms, status tags // 30 → 31 (D65, D67): the section card, the object page rebind // 29 → 30 (0.5.0, D51): block grid steps, hidden first section title // 27 → 29: page controls of stage 2 (title toolbar, anchor bar, micro chart sizes) // 17 → 27 with the controls (docs/26, about 8 KB) and the tree table
 
 console.log('\nWhat an application ships (everything except React):');
 for (const s of SCENARIOS) report(s.name, await bundle(s.code, reactOnly), s.budget);

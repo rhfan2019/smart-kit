@@ -27,7 +27,7 @@
 .sk-field__progress-text { color: var(--sk-color-text-muted); font-size: var(--sk-font-size-1); }
 /* In table cells the indicator is one line high: bar and value side by side. */
 .ag-cell .sk-field--progress, .sk-table .sk-field--progress { flex-direction: row; align-items: center; gap: var(--sk-space-2); }
-.ag-cell .sk-field--progress .sk-progress, .sk-table .sk-field--progress .sk-progress { flex: 1 1 0; width: auto; min-width: var(--sk-space-6); }
+.ag-cell .sk-field--progress .sk-progress, .sk-table .sk-field--progress .sk-progress { flex: 1 1 0; width: auto; min-width: var(--sk-space-6); height: var(--sk-table-progress-height); }
 .ag-cell .sk-field__progress-text, .sk-table .sk-field__progress-text { flex: none; white-space: nowrap; line-height: 1; }
 .sk-progress { --progress-section-color: var(--sk-color-progress); background: var(--sk-color-progress-track); }
 /* sap.m.ProgressIndicator state from the data point's Criticality (Error, Warning, Success, Information). */
@@ -38,6 +38,13 @@
 .sk-field--rating { --rating-color: var(--sk-color-rating); }
 .sk-field--rating .mantine-Rating-symbolBody { color: var(--sk-color-rating); }
 .sk-status { font-weight: var(--sk-font-weight-medium); }
+/* D75: a value with a criticality is a tag on the state's wash (inverted ObjectStatus) */
+.sk-field.sk-status { display: inline-flex; align-items: center; gap: var(--sk-space-1); max-width: 100%; padding: var(--sk-status-tag-padding); border-radius: var(--sk-status-tag-radius); font-size: var(--sk-status-tag-size); line-height: 1.4; background: var(--sk-color-neutral-wash); }
+.sk-field.sk-status--negative { background: var(--sk-color-negative-wash); }
+.sk-field.sk-status--critical { background: var(--sk-color-critical-wash); }
+.sk-field.sk-status--positive { background: var(--sk-color-positive-wash); }
+.sk-field.sk-status--info { background: var(--sk-color-info-wash); }
+.sk-field.sk-status .sk-icon { width: 1em; height: 1em; flex: none; }
 .sk-status--neutral { color: var(--sk-color-neutral); }
 .sk-status--negative { color: var(--sk-color-negative); }
 .sk-status--critical { color: var(--sk-color-critical); }
@@ -69,11 +76,10 @@
 .sk-dynamic-page__actions { flex: none; }
 .sk-dynamic-page__message { margin-top: var(--sk-space-3); }
 .sk-dynamic-page__header { background: var(--sk-page-header-bg); padding: var(--sk-space-2) var(--sk-space-page-x) var(--sk-space-4); }
-/* Expand/collapse and pin: centred on the bottom border of the header, half above and half below it (LR-12, OP-02). */
+/* Expand/collapse and pin (LR-12, OP-02): quiet buttons at the end of the title bar (D75) */
 .sk-dynamic-page__features { position: relative; z-index: 5; height: 0; border-bottom: var(--sk-size-border) solid var(--sk-color-border); }
-.sk-dynamic-page__features-buttons { position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%); display: flex; gap: var(--sk-space-2); padding: 0 var(--sk-space-2); }
-.sk-dynamic-page__features-buttons .mantine-ActionIcon-root { box-shadow: var(--sk-shadow-1); }
-.sk-dynamic-page__features + .sk-dynamic-page__navigation, .sk-dynamic-page__sticky:has(> .sk-dynamic-page__features) + .sk-dynamic-page__navigation { padding-top: var(--sk-space-4); }
+.sk-dynamic-page__features-buttons { flex: none; display: flex; align-items: center; gap: var(--sk-space-1); min-height: var(--sk-control-height); color: var(--sk-color-text-muted); }
+.sk-dynamic-page__features-buttons .mantine-ActionIcon-root { color: var(--sk-color-text-muted); }
 .sk-dynamic-page__sentinel { height: var(--sk-size-border); margin-top: calc(-1 * var(--sk-size-border)); }
 .sk-dynamic-page__avatar { flex: none; }
 .sk-dynamic-page__navigation { position: sticky; z-index: 4; border-bottom: var(--sk-size-border) solid var(--sk-color-border); background: var(--sk-page-header-bg); }
@@ -106,6 +112,9 @@
 
 /* ---------------------------------------------------------------- variants */
 .sk-variant__button { display: inline-flex; align-items: center; gap: var(--sk-space-2); color: var(--sk-color-text); border-radius: var(--sk-radius-control); }
+.sk-variant__button > .sk-icon { color: var(--sk-color-text-muted); }
+/* D75: quiet variant arrow; no "No filters active" line */
+.sk-dynamic-page__summary:has(> .sk-filter-summary[data-sk-filter-summary='none']:only-child) { position: absolute; width: var(--sk-size-border); height: var(--sk-size-border); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sk-variant__button:focus-visible { outline: var(--sk-size-accent-line) solid var(--sk-color-focus); outline-offset: var(--sk-space-1); }
 .sk-variant__menu-actions { padding: var(--sk-space-2); }
 
@@ -151,7 +160,15 @@
 .sk-facet__pair dt { color: var(--sk-color-text-muted); font-size: var(--sk-text-small); }
 .sk-facet__pair dd { margin: 0; font-size: var(--sk-text-small); min-width: 0; overflow-wrap: anywhere; }
 .sk-facet__kpi { display: flex; align-items: baseline; gap: var(--sk-space-2); }
-.sk-facet__kpi-value { font-size: var(--sk-facet-kpi-size); font-weight: var(--sk-font-weight-light); line-height: 1.1; }
+.sk-facet__kpi-value { font-size: var(--sk-facet-kpi-size); font-weight: var(--sk-facet-kpi-weight); line-height: 1.2; font-variant-numeric: tabular-nums; }
+/* D75: key values as small cards (muted label above the number) */
+.sk-facet--kpi, .sk-facet--progress, .sk-facet--rating { flex: 1 0 auto; min-width: var(--sk-facet-card-min-width); gap: var(--sk-space-1); padding: var(--sk-facet-card-padding); background: var(--sk-facet-card-bg); border: var(--sk-size-border) solid var(--sk-facet-card-border); border-radius: var(--sk-facet-card-radius); }
+.sk-facet--kpi > .sk-facet__title, .sk-facet--progress > .sk-facet__title, .sk-facet--rating > .sk-facet__title { font-weight: var(--sk-font-weight-regular); color: var(--sk-color-text-muted); }
+/* D75: the cards of a header stay in one row; the row wraps as a whole and fills the free width */
+.sk-object-header__cards { flex: 1 1 auto; display: flex; gap: var(--sk-space-4); align-items: stretch; max-width: 100%; }
+@media (max-width: 599px) { .sk-object-header__cards { flex-wrap: wrap; } }
+.sk-facet--form { flex: 0 1 auto; }
+.sk-facet__pair dt { flex: none; }
 .sk-facet__kpi-unit { color: var(--sk-color-text-muted); }
 .sk-facet--text { width: var(--sk-size-facet-text); max-width: 100%; }
 .sk-facet--progress { min-width: calc(var(--sk-size-column-min) * 1.5); }
@@ -210,6 +227,20 @@
 @container (min-width: 600px) { .sk-form__grid { --sk-form-cols: var(--sk-form-cols-m, 3); } }
 @container (min-width: 1024px) { .sk-form__grid { --sk-form-cols: var(--sk-form-cols-l, 4); } }
 @container (min-width: 1440px) { .sk-form__grid { --sk-form-cols: var(--sk-form-cols-xl, 6); } }
+/* D75: display forms as a description list (label left, value right, lines between rows); UI.Importance High leads */
+@container (min-width: 600px) {
+  .sk-form[data-mode='display'] .sk-form__grid { --sk-form-cols: 1; row-gap: 0; }
+  .sk-form[data-mode='display'] .sk-form__group { gap: 0; column-gap: var(--sk-space-7); clip-path: inset(var(--sk-size-border) 0 0 0); }
+  .sk-form[data-mode='display'] :where(.sk-form__field:not([data-importance='High'])) { display: grid; grid-template-columns: var(--sk-form-label-width) minmax(0, 1fr); column-gap: var(--sk-space-5); align-items: baseline; padding: var(--sk-form-row-padding) 0; border-top: var(--sk-size-border) solid var(--sk-form-row-border); }
+  .sk-form[data-mode='display'] .sk-form__field:not([data-importance='High']) > .sk-form__label { margin-bottom: 0; font-size: var(--sk-text-body); }
+}
+@container (min-width: 1024px) {
+  .sk-form[data-mode='display'] .sk-form__grid { --sk-form-cols: min(var(--sk-form-pair-cols-l), var(--sk-form-groups, 1)); }
+  .sk-form[data-mode='display'][data-groups='1'] .sk-form__group { grid-template-columns: repeat(var(--sk-form-pair-cols-l), minmax(0, 1fr)); }
+}
+.sk-form[data-mode='display'] .sk-form__field[data-importance='High'] { grid-column: 1 / -1; order: -1; padding-bottom: var(--sk-space-4); }
+.sk-form[data-mode='display'] .sk-form__field[data-importance='High'] > .sk-form__label { position: absolute; width: var(--sk-size-border); height: var(--sk-size-border); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sk-form[data-mode='display'] .sk-form__field[data-importance='High'] > .sk-form__value { font-size: var(--sk-form-lead-size); line-height: 1.6; max-width: var(--sk-form-lead-width); }
 
 @media (max-width: 599px) {
   .sk-dynamic-page__title-row { flex-wrap: wrap; }
@@ -402,7 +433,7 @@
 .sk-dynamic-page__title--summary-line { padding-top: var(--sk-space-2); padding-bottom: var(--sk-space-2); }
 .sk-dynamic-page__title--summary-line .sk-dynamic-page__heading { font-size: var(--sk-text-section-title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sk-dynamic-page__title--summary-line .sk-dynamic-page__title-row { flex-wrap: nowrap; align-items: center; }
-.sk-dynamic-page__features-buttons .mantine-ActionIcon-root:hover { background: var(--sk-color-hover); }
+.sk-dynamic-page__features-buttons .mantine-ActionIcon-root:hover { background: var(--sk-color-hover); color: var(--sk-color-text); }
 .sk-dynamic-page--letterboxing > * { width: 100%; max-width: var(--sk-size-letterbox); margin-left: auto; margin-right: auto; }
 
 /* ==== phase 2: tables, list report, object page, messages, layout (docs/13) */

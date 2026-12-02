@@ -1,6 +1,7 @@
 /**
- * sap.fe.macros.Form (docs/26b, ADR-033): field groups with labels on top, 1/3/4/6 columns by container width
- * (FE's ColumnLayout defaults, OP-13). `contextPath` + `metaPath` locate the field group or facet as in Fiori elements.
+ * sap.fe.macros.Form (docs/26b, ADR-033): while editing, field groups with labels on top, 1/3/4/6 columns by container
+ * width (FE's ColumnLayout defaults, OP-13); in display mode a description list (D75: label left, value right; a field with
+ * UI.Importance High is the lead paragraph). `contextPath` + `metaPath` locate the field group or facet as in Fiori elements.
  */
 import { isHiddenFor, resolvePath, type FieldModel, type FormGroupModel, type HiddenRef, type MetaModel, type PropertyModel, type Row, type SubSectionModel } from '@rhfan2019/smart-kit-core';
 import { useState, type CSSProperties, type ReactNode } from 'react';
@@ -145,7 +146,7 @@ export function Form(p: $FormSettings) {
   const anchorGroup = (id: string) => groups.findIndex((g) => g.fields.some((f) => f.id === id));
   const editing = p.readOnly === false;
   const l = p.layout;
-  const style = { '--sk-form-cols-m': l?.columnsM, '--sk-form-cols-l': l?.columnsL, '--sk-form-cols-xl': l?.columnsXL } as CSSProperties;
+  const style = { '--sk-form-cols-m': l?.columnsM, '--sk-form-cols-l': l?.columnsL, '--sk-form-cols-xl': l?.columnsXL, '--sk-form-groups': groups.length } as CSSProperties;
   // FE shows the container titles only when the form has more than one container (the subsection title names a single one)
   const groupTitles = groups.length > 1;
   return (

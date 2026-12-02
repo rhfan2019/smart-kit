@@ -138,7 +138,7 @@ export function HeaderFacet(p: HeaderFacetProps) {
         <dl className="sk-facet__pairs">
           {f.fields.filter((fd) => !isHiddenFor(fd, p.row)).slice(0, 5).map((fd) => (
             <div key={fd.id} className="sk-facet__pair">
-              <dt>{fd.label}:</dt>
+              <dt>{fd.label}</dt>
               <dd><Field typeName={p.typeName} service={p.service} metaPath={fd} row={p.row} /></dd>
             </div>
           ))}

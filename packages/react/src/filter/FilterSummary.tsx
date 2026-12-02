@@ -27,5 +27,6 @@ export function FilterSummary(p: FilterSummaryProps) {
   const t = useText();
   const label = useFieldLabel(p.entitySet, p.service);
   const labels = [...(p.search ? [p.searchLabel ?? t('filterBar.search')] : []), ...activeFilterPaths(p.filters).map(label)];
-  return <span className="sk-filter-summary">{filterSummaryText(t, labels)}</span>;
+  // D75: without filters the collapsed header shows no "No filters active" line (the text stays for assistive technology)
+  return <span className="sk-filter-summary" data-sk-filter-summary={labels.length ? 'active' : 'none'}>{filterSummaryText(t, labels)}</span>;
 }
