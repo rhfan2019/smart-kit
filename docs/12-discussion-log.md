@@ -1387,3 +1387,13 @@ ADR-027 定的范围是"只实现 smart-kit 会发的请求"，用户也定过�
 7. 长页锚点滚动：D68 设计时长最多 450ms，GitHub 运行器的长帧使实测到 526–540ms → 本地仍按 500ms，CI 上按 650ms。
 8. 主题截图（AC-THEME-01）：D75 改了画法，用 `npm run test:slow -- … --update-snapshots` 重新生成 Linux 基线。
 9. `verify:pack`（前面的步骤失败时没跑到）：D59 的 `import 'dayjs/locale/zh-cn'` 在 Node ESM 下找不到模块（dayjs 没有 exports 映射），在 Node 里导入包就报 ERR_MODULE_NOT_FOUND → 改为 `dayjs/locale/zh-cn.js`（patch changeset）。
+
+## D77 与 inspire-eps-ontology 同时开发：一条命令把打包件交给它（2026-12-02）
+
+**起因**：inspire-eps-ontology 已部署到服务器，用户问它用的 smart-kit 以后怎么办。这段时间 smart-kit 和它会同时改，每次走 npm 发布（全套 CI → 版本 PR → 发布）太慢；而它原来手动 `npm pack` 后覆盖 `vendor/smart-kit/` 里的同名打包件、改锁文件的 integrity，版本号不变、漏改文件出过几次错。用户要求“直接做，最好无感”。
+
+**决定**：
+1. 开发期仍用 vendor 打包件（服务器的 `Dockerfile` 本来就从仓库里的打包件 `npm ci`，不依赖网络和本机目录），但只用一条命令：`npm run ship:ontology`（`scripts/ship-to-app.mjs [<app 目录>]`）。它构建四个包；按 `<下一个补丁号>-dev.<UTC 时间>.g<提交号>[.dirty]` 打包（每次都不同，包内互相依赖钉到同一版本）；换掉 app 的 `vendor/smart-kit/*.tgz`；改 app 里所有 package.json 的 `@rhfan2019/smart-kit*` 引用；删掉锁文件里旧打包件的条目后 `npm install`；核对锁文件和 node_modules 都是新版本。改 smart-kit 的 package.json 只在打包期间，结束后恢复。
+2. app 那边由它的 `npm run check:repo`（`checkSmartKit`）核对 package.json、锁文件和打包件是同一版本、没有多余或缺少的打包件；它的 `docs/modules/list-pages.md` 第 6 节和 AGENTS.md 改为这条命令。
+3. 里程碑时照常 changeset 发 npm，app 改回精确版本号并删掉打包件（检查同样认这种写法）。
+4. 第一次用它：app 从 0.6.0-dev.2 换到 `0.6.1-dev.20261203013626.g0a6a72e`（即 npm 上的 0.6.0）。
