@@ -1,5 +1,11 @@
 # @rhfan2019/smart-kit-server
 
+## 0.6.1
+
+### Patch Changes
+
+- @rhfan2019/smart-kit-core@0.6.1
+
 ## 0.6.0
 
 ### Minor Changes
