@@ -421,6 +421,8 @@
 /* At least the width of "More": squeezed to 0 the OverflowToolbar cannot tell it from "not laid out yet" and hides nothing, so its buttons spill under the key info (D78). */
 .sk-dynamic-page__actions { flex: 1 1 0; min-width: var(--sk-control-height); display: flex; align-items: center; justify-content: flex-end; gap: var(--sk-space-2); }
 .sk-dynamic-page__title-row > .sk-dynamic-page__actions { margin-left: auto; }
+/* with the header buttons inside (D78): room for "More" and the two buttons */
+.sk-dynamic-page__actions:has(> .sk-dynamic-page__features-buttons) { min-width: calc(3 * var(--sk-control-height)); }
 .sk-dynamic-page__toolbar { justify-content: flex-end; padding: 0; min-height: 0; }
 .sk-dynamic-page__sticky > .sk-dynamic-page__message { margin-top: 0; padding: 0 var(--sk-space-page-x) var(--sk-space-3); }
 .sk-dynamic-page__summary > .sk-dynamic-page__subheading { margin-top: 0; }

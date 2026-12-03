@@ -212,6 +212,8 @@ export function DynamicPageTitle(p: $DynamicPageTitleSettings) {
           {s.expanded ? t('page.hideFilters') : t('page.showFilters')}
         </Button>
       ) : null}
+      {/* the header buttons stay beside the actions, also when the title row wraps on a phone (D78) */}
+      {s.headerButtons}
     </div>
   ) : null;
   return (
@@ -225,8 +227,7 @@ export function DynamicPageTitle(p: $DynamicPageTitleSettings) {
           {s.collapsed && p.snappedContent ? <div className="sk-dynamic-page__summary" aria-live="polite" data-sk-snapped-content>{p.snappedContent}</div> : null}
         </div>
         {p.content ? <div className="sk-dynamic-page__key-info" data-sk-key-info style={{ flexShrink: shrinkContent }}>{p.content}</div> : null}
-        {actions}
-        {s.headerButtons}
+        {actions ?? s.headerButtons}
         {layout && s.wide ? <><span className="sk-dynamic-page__divider" aria-hidden />{layout}</> : null}
       </div>
       {s.message ? <div className="sk-dynamic-page__message">{s.message}</div> : null}

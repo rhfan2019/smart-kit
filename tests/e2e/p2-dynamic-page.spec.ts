@@ -42,7 +42,8 @@ test('P2-DPH-02 P2-DPC-06a P2-DPC-06b P2-LRC-06a P2-LRC-06b header features at t
   await expect(pin).toBeVisible();
   // D75: both icon buttons sit at the end of the title bar, after the actions, above the header content
   const header = await box(page, '.sk-dynamic-page__header');
-  const actions = await box(page, '[data-sk-global-actions]');
+  // D78: they are inside the actions area, after its toolbar (so a wrapping title row keeps them together)
+  const actions = await box(page, '[data-sk-global-actions] > [data-sk-overflow-toolbar]');
   const t = await box(page, '[data-sk-header-toggle]');
   const p = await box(page, '[data-sk-header-pin]');
   expect(t.y + t.h).toBeLessThanOrEqual(header.y + 1);
